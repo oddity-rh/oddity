@@ -1,0 +1,10 @@
+# AUSPEX
+> Polymarket prices read against a real model: live price gaps after trading costs, ladder breaks, basket sums, fine-print flags, and an hourly sealed, outcome-scored track record.
+
+- Price gaps: /#/
+- Ladder breaks: /#/ladders
+- Baskets: /#/baskets
+- Fine print: /#/fineprint
+- Track record: /#/record
+- MCP (Streamable HTTP, JSON-RPC 2.0): /mcp
+- API: /api/board?gaps=1, /api/market?q=, /api/ladders, /api/books, /api/fineprint, /api/record, /api/seals, /api/seals/{hour}
