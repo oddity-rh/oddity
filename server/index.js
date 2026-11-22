@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as engine from "./engine.js";
 import * as ledger from "./ledger.js";
 import { aiEnabled, aiRead } from "./ai.js";
-import { tierOf, takeQuota, token, TIERS } from "./tier.js";
+import { tierOf, takeQuota, refundQuota, token, TIERS } from "./tier.js";
 import { handleMcp } from "./mcp.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,7 +56,13 @@ export async function runAiRead(id, wallet, ip) {
         .finally(() => pendingAi.delete(m.id))
     );
   }
-  return { read: await pendingAi.get(m.id), cached: false, quota: q };
+  try {
+    return { read: await pendingAi.get(m.id), cached: false, quota: q };
+  } catch (e) {
+    refundQuota(tier.wallet || ip);
+    console.error("[ai]", e.status || "", e.message);
+    throw Object.assign(new Error("AI reads are paused for a moment. Your daily count was not used. Try again later."), { status: 503 });
+  }
 }
 
 async function api(req, res, url) {

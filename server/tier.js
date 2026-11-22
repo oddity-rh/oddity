@@ -50,3 +50,9 @@ export function takeQuota(key, limit) {
   if (usage.size > 20000) for (const kk of usage.keys()) if (!kk.startsWith(day)) usage.delete(kk);
   return { ok: true, used: used + 1, limit };
 }
+
+export function refundQuota(key) {
+  const k = `${new Date().toISOString().slice(0, 10)}:${key}`;
+  const used = usage.get(k) || 0;
+  if (used > 0) usage.set(k, used - 1);
+}
