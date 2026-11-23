@@ -125,7 +125,7 @@ function serveStatic(res, p) {
   if (!file.startsWith(WEB)) return send(res, 403, "Forbidden", "text/plain");
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(WEB, "index.html"); // SPA fallback
   const ext = path.extname(file);
-  res.writeHead(200, { "content-type": TYPES[ext] || "application/octet-stream", "cache-control": ext === ".html" ? "no-cache" : "public, max-age=300" });
+  res.writeHead(200, { "content-type": TYPES[ext] || "application/octet-stream", "cache-control": [".html", ".css", ".js"].includes(ext) ? "no-cache" : "public, max-age=300" });
   fs.createReadStream(file).pipe(res);
 }
 

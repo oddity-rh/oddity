@@ -114,11 +114,13 @@ async function viewBoard() {
   const asset = store.get("asset", "ALL");
   const onlyGaps = store.get("onlyGaps", true);
   view.innerHTML = `
-    <section class="head">
+    <section class="head split">
+      <div class="head-l">
       <p class="crumb">Price gaps</p>
       <h1>${s?.scannedAt ? title(`${s.gaps} Polymarket prices`, "are off by more than the cost to trade.") : title("Reading every", "live Polymarket price…")}</h1>
       <p class="lede">For each crypto price market we compute the odds from the live coin price, how much it has been moving, and the time left. When our odds beat the price you can actually buy at, it shows up here.</p>
       ${searchForm()}
+      </div>
       <div class="stats">
         <div class="stat"><b>${s?.markets?.toLocaleString() ?? "–"}</b><span>live markets watched (sports excluded)</span></div>
         <div class="stat"><b>${s?.modeled ?? "–"}</b><span>priced by our model right now</span></div>
@@ -300,7 +302,7 @@ async function viewLadders() {
   const rows = await api("/api/ladders").catch((e) => ({ error: e }));
   view.innerHTML = `
     <section class="head"><p class="crumb">Ladder breaks</p>
-      <h1>${title("When the harder outcome costs more,", "the pair is a locked profit.")}</h1>
+      <h1>${title("Harder priced above easier", "is a locked profit.")}</h1>
       <p class="lede">“Bitcoin reaches $100K” can only happen if “Bitcoin reaches $95K” happens too. So the harder one should never be priced higher. When it is, buying YES on the easier rung and NO on the harder rung costs less than $1 and pays at least $1 whatever happens.</p>${arbTabs("ladders")}
     </section>
     ${rows.error ? errorBox(rows.error) : rows.length ? `<div class="list">${rows.map((b) => `<div class="card">
