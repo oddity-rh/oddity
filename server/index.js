@@ -48,7 +48,7 @@ export async function runAiRead(id, wallet, ip) {
   if (!aiEnabled()) throw Object.assign(new Error("AI reads are not available right now"), { status: 503 });
   const tier = await tierOf(wallet).catch(() => ({ ...TIERS[0] }));
   const q = takeQuota(tier.wallet || ip, tier.aiPerDay);
-  if (!q.ok) throw Object.assign(new Error(`Daily AI read limit reached (${q.limit}/day for ${tier.name}). Holding more $AUSPEX raises it.`), { status: 429 });
+  if (!q.ok) throw Object.assign(new Error(`Daily AI read limit reached (${q.limit}/day for ${tier.name}). Holding more $VERNIER raises it.`), { status: 429 });
   if (!pendingAi.has(m.id)) {
     pendingAi.set(
       m.id,
@@ -154,7 +154,7 @@ async function loop() {
 }
 
 server.listen(PORT, () => {
-  console.log(`AUSPEX on http://localhost:${PORT}`);
+  console.log(`Vernier on http://localhost:${PORT}`);
   loop();
   setInterval(loop, 3 * 60_000);
   setInterval(() => ledger.settle().then((n) => n && console.log(`[ledger] settled ${n}`)).catch((e) => console.warn("[ledger]", e.message)), 20 * 60_000);

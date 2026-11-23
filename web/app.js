@@ -21,7 +21,7 @@ const ago = (t) => {
 const store = {
   get(k, d) {
     try {
-      const v = localStorage.getItem(`auspex:${k}`);
+      const v = localStorage.getItem(`vernier:${k}`);
       return v == null ? d : JSON.parse(v);
     } catch {
       return d;
@@ -29,7 +29,7 @@ const store = {
   },
   set(k, v) {
     try {
-      localStorage.setItem(`auspex:${k}`, JSON.stringify(v));
+      localStorage.setItem(`vernier:${k}`, JSON.stringify(v));
     } catch {}
   },
 };
@@ -85,7 +85,7 @@ function marketCard(r) {
   return `<a class="card" href="#/m/${encodeURIComponent(r.id)}">
     <div class="card-top"><span class="tag">${esc(r.inputs?.asset || r.domain?.label || "")}${r.model === "ai-read" ? " · AI read" : ""}</span><span class="ct-r">${tag}${starBtn(r.id, r.yes)}</span></div>
     <p class="q">${esc(r.question)}</p>
-    <div class="pair"><div><small>Market says</small><b>${pct(r.yes)}</b></div><div class="ours"><small>AUSPEX says</small><b>${pct(r.fair)}</b></div></div>
+    <div class="pair"><div><small>Market says</small><b>${pct(r.yes)}</b></div><div class="ours"><small>Vernier says</small><b>${pct(r.fair)}</b></div></div>
     ${scale(r.yes, r.fair, r.side)}
     ${actionLine(r, summary?.minEdge)}
     ${r.reason ? `<p class="reason">${esc(r.reason)}</p>` : ""}
@@ -128,7 +128,7 @@ async function viewBoard() {
     </section>
     <div class="explain">
       <div><b>○&nbsp; Market says</b>The YES price on Polymarket, read as a probability. 34¢ means the crowd gives it 34%.</div>
-      <div><b>◆&nbsp; AUSPEX says</b>Our probability from the live price model. The bar between them is the gap: green when YES is cheap, red when NO is.</div>
+      <div><b>◆&nbsp; Vernier says</b>Our probability from the live price model. The bar between them is the gap: green when YES is cheap, red when NO is.</div>
       <div><b>Worth per share</b>Our probability minus the price you would pay right now, after crossing the buy/sell gap. We list it only when it is ${cents(s?.minEdge ?? 0.02, 0)} or more.</div>
     </div>
     <div class="toolbar" id="toolbar">
@@ -205,7 +205,7 @@ async function viewMarket(query, isFind) {
     <div class="detail">
       <div>
         <div class="panel">
-          <div class="big"><div><small>Market says</small><b>${pct(m.yes)}</b></div><div class="ours"><small>AUSPEX says</small><b>${pct(m.fair ?? m.ai?.probability)}</b></div></div>
+          <div class="big"><div><small>Market says</small><b>${pct(m.yes)}</b></div><div class="ours"><small>Vernier says</small><b>${pct(m.fair ?? m.ai?.probability)}</b></div></div>
           ${scale(m.yes, m.fair ?? m.ai?.probability ?? null, m.side)}
           ${actionLine(m, s?.minEdge)}
           <div class="meta"><span>Best buy (ask) <b>${cents(m.ask)}</b></span><span>Best sell (bid) <b>${cents(m.bid)}</b></span><span>24h move <b>${m.change1d >= 0 ? "+" : ""}${cents(m.change1d)}</b></span><span>24h volume <b>${usd(m.volume24h)}</b></span><span>Order book depth <b>${usd(m.liquidity)}</b></span></div>
@@ -264,7 +264,7 @@ function renderAi(m, s) {
     return;
   }
   if (!s?.ai) {
-    el.innerHTML = `<h3>AI read</h3><p class="sub">A researched forecast for any market: news search, base rate and rule check, ending in one probability. Opens to holders first; details on the <a href="#/agents">$AUSPEX page</a>.</p>`;
+    el.innerHTML = `<h3>AI read</h3><p class="sub">A researched forecast for any market: news search, base rate and rule check, ending in one probability. Opens to holders first; details on the <a href="#/agents">$VERNIER page</a>.</p>`;
     return;
   }
   el.innerHTML = `<h3>AI read</h3><p class="sub">Claude searches the news, checks how often things like this happen, reads the rules, then gives its own probability. Takes about a minute.</p>
@@ -383,7 +383,7 @@ async function viewRecord() {
     </section>
     <div class="stats brier">
       <div class="stat"><b>${rec.settled}</b><span>settled forecasts scored (${rec.pending} still open)</span></div>
-      <div class="stat"><b>${f(rec.modelBrier)}</b><span>AUSPEX Brier score (lower is better)</span></div>
+      <div class="stat"><b>${f(rec.modelBrier)}</b><span>Vernier Brier score (lower is better)</span></div>
       <div class="stat"><b>${f(rec.crowdBrier)}</b><span>Market price Brier score, same moments</span></div>
       <div class="stat"><b>${rec.disagreements ? `${rec.disagreementsWon}/${rec.disagreements}` : "–"}</b><span>times we were closer when we disagreed by 3+ points</span></div>
     </div>
@@ -397,7 +397,7 @@ async function viewRecord() {
       </div>
     </div>
     <div class="sec"><h2>Recently settled</h2><span class="sub">Squared error: 0 is perfect, 1 is fully wrong.</span></div>
-    ${rec.recent.length ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">AUSPEX</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${rec.recent.map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r ${r.modelErr < r.crowdErr ? "ok" : r.modelErr > r.crowdErr ? "bad" : ""}">${r.modelErr < r.crowdErr ? "AUSPEX" : r.modelErr > r.crowdErr ? "Market" : "Tie"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No settled markets yet. ${rec.pending} forecasts are waiting for their result.</div>`}
+    ${rec.recent.length ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">Vernier</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${rec.recent.map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r ${r.modelErr < r.crowdErr ? "ok" : r.modelErr > r.crowdErr ? "bad" : ""}">${r.modelErr < r.crowdErr ? "Vernier" : r.modelErr > r.crowdErr ? "Market" : "Tie"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No settled markets yet. ${rec.pending} forecasts are waiting for their result.</div>`}
     <div class="sec"><h2>Hourly seals</h2><span class="sub">Root = one fingerprint covering every forecast that hour.</span></div>
     <div class="panel">${seals.length ? seals.map((e) => `<div class="seal"><span class="mono" style="overflow:hidden;text-overflow:ellipsis">${e.root}</span><span class="mono">${e.count}</span><span class="sub">${new Date(e.hour * 1000).toISOString().slice(5, 16).replace("T", " ")} UTC</span></div>`).join("") : `<p class="sub">First seal is written at the top of the next hour.</p>`}</div>`;
 
@@ -438,7 +438,7 @@ async function viewAgents() {
   const origin = location.origin;
   const wallet = store.get("wallet", "");
   view.innerHTML = `
-    <section class="head"><p class="crumb">Agents &amp; $AUSPEX</p>
+    <section class="head"><p class="crumb">Agents &amp; $VERNIER</p>
       <h1>${title("Plug the same reads", "into your own agent.")}</h1>
       <p class="lede">Everything on this site is available as an MCP server and a plain JSON API. No signup and no wallet connection.</p>
     </section>
@@ -447,10 +447,10 @@ async function viewAgents() {
         <div class="panel"><h3>MCP server</h3><p class="sub">Add this to Claude Code, Claude Desktop, Cursor or any MCP client.</p>
 <pre class="code">{
   "mcpServers": {
-    "auspex": { "url": "${origin}/mcp" }
+    "vernier": { "url": "${origin}/mcp" }
   }
 }</pre>
-          <p class="sub">Claude Code, one line:</p><pre class="code">claude mcp add --transport http auspex ${origin}/mcp</pre>
+          <p class="sub">Claude Code, one line:</p><pre class="code">claude mcp add --transport http vernier ${origin}/mcp</pre>
           <dl class="kv" style="margin-top:12px">
             <dt><code>read_market</code></dt><dd>one market, fully priced</dd>
             <dt><code>list_price_gaps</code></dt><dd>model vs book, after costs</dd>
@@ -478,7 +478,7 @@ curl ${origin}/api/record
 curl ${origin}/api/seals</pre></div>
       </div>
       <div>
-        <div class="panel"><h3>$AUSPEX holder tiers</h3><p class="sub">Holding $AUSPEX raises your daily AI reads. We only read your balance; paste any address, nothing to sign.</p>
+        <div class="panel"><h3>$VERNIER holder tiers</h3><p class="sub">Holding $VERNIER raises your daily AI reads. We only read your balance; paste any address, nothing to sign.</p>
           <div class="tiers" id="tiers"></div>
           <form id="walletForm" style="margin-top:16px"><label class="field">Your Robinhood Chain address<input id="wallet" placeholder="0x…" value="${esc(wallet)}" autocomplete="off" spellcheck="false"/></label><button class="btn dark">Check my tier</button></form>
           <p id="tierOut" class="sub" style="margin-top:10px"></p>
@@ -489,14 +489,14 @@ curl ${origin}/api/seals</pre></div>
   const tiersEl = $("#tiers");
   const showTier = (t) => {
     tiersEl.innerHTML = (t?.tiers || [{ id: "visitor", name: "Visitor", min: 0, aiPerDay: 3 }, { id: "reader", name: "Reader", min: 1e6, aiPerDay: 15 }, { id: "augur", name: "Augur", min: 5e6, aiPerDay: 60 }])
-      .map((x) => `<div class="tier ${t?.id === x.id ? "on" : ""}"><small class="sub">${esc(x.name)}</small><b>${x.aiPerDay}/day</b><small class="sub">${x.min ? `hold ${(x.min / 1e6).toFixed(0)}M $AUSPEX` : "everyone"}</small></div>`)
+      .map((x) => `<div class="tier ${t?.id === x.id ? "on" : ""}"><small class="sub">${esc(x.name)}</small><b>${x.aiPerDay}/day</b><small class="sub">${x.min ? `hold ${(x.min / 1e6).toFixed(0)}M $VERNIER` : "everyone"}</small></div>`)
       .join("");
   };
   const check = async (addr) => {
     try {
       const t = await api(`/api/tier?wallet=${encodeURIComponent(addr)}`);
       showTier(t);
-      $("#tierOut").textContent = t.wallet ? `${t.name}: ${Number(t.balance).toLocaleString()} $AUSPEX · ${t.aiPerDay} AI reads per day.` : addr ? "That is not a valid 0x address." : "";
+      $("#tierOut").textContent = t.wallet ? `${t.name}: ${Number(t.balance).toLocaleString()} $VERNIER · ${t.aiPerDay} AI reads per day.` : addr ? "That is not a valid 0x address." : "";
     } catch (e) {
       $("#tierOut").textContent = e.message;
     }
@@ -583,7 +583,7 @@ function drawChart(el, pts, fair) {
     ${ticks.map((v) => `<line x1="0" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="#f1f1f3"/><text x="${W - padR + 8}" y="${y(v) + 4}" class="ax">${(v * 100).toFixed(0)}%</text>`).join("")}
     <path d="${area}" fill="url(#ag)"/>
     <path d="${line}" fill="none" stroke="#0a0a0a" stroke-width="1.5" stroke-linejoin="round"/>
-    ${fair != null ? `<line x1="0" x2="${W - padR}" y1="${y(fair)}" y2="${y(fair)}" stroke="#0a0a0a" stroke-dasharray="3 4" stroke-opacity=".55"/><text x="4" y="${y(fair) - 6}" class="ax strong">◆ AUSPEX ${(fair * 100).toFixed(1)}%</text>` : ""}
+    ${fair != null ? `<line x1="0" x2="${W - padR}" y1="${y(fair)}" y2="${y(fair)}" stroke="#0a0a0a" stroke-dasharray="3 4" stroke-opacity=".55"/><text x="4" y="${y(fair) - 6}" class="ax strong">◆ Vernier ${(fair * 100).toFixed(1)}%</text>` : ""}
     <text x="0" y="${H - 6}" class="ax">${fmtT(t0)}</text><text x="${W - padR}" y="${H - 6}" class="ax" text-anchor="end">${fmtT(t1)}</text>
     <g class="hover" style="display:none"><line y1="${padT}" y2="${H - padB}" stroke="#a1a1aa"/><circle r="3.5" fill="#0a0a0a"/></g>
   </svg><div class="tip" hidden></div>`;
@@ -612,7 +612,7 @@ async function mountChart(m) {
   if (!el) return;
   const range = store.get("range", "1w");
   el.innerHTML = `<div class="panel-head"><h3>Price history</h3><div class="seg sm" id="rangeSeg">${["1d", "1w", "1m", "all"].map((r) => `<button data-range="${r}" class="${r === range ? "on" : ""}">${r === "all" ? "All" : r.toUpperCase()}</button>`).join("")}</div></div>
-    <p class="sub" id="chartNote">YES price on Polymarket.${m.fair != null ? " The dashed line is AUSPEX's current probability." : ""}</p><div class="chart-box" id="chartBox"><div class="loading">Loading prices…</div></div>`;
+    <p class="sub" id="chartNote">YES price on Polymarket.${m.fair != null ? " The dashed line is Vernier's current probability." : ""}</p><div class="chart-box" id="chartBox"><div class="loading">Loading prices…</div></div>`;
   $("#rangeSeg").addEventListener("click", (e) => {
     const b = e.target.closest("[data-range]");
     if (!b) return;
@@ -624,7 +624,7 @@ async function mountChart(m) {
     drawChart($("#chartBox"), pts, m.fair ?? m.ai?.probability ?? null);
     if (pts.length > 1) {
       const d = pts[pts.length - 1].p - pts[0].p;
-      $("#chartNote").innerHTML = `YES moved <b class="mono ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${(d * 100).toFixed(1)} pts</b> over this window, from ${pct(pts[0].p)} to ${pct(pts[pts.length - 1].p)}.${m.fair != null ? " Dashed line: AUSPEX now." : ""}`;
+      $("#chartNote").innerHTML = `YES moved <b class="mono ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${(d * 100).toFixed(1)} pts</b> over this window, from ${pct(pts[0].p)} to ${pct(pts[pts.length - 1].p)}.${m.fair != null ? " Dashed line: Vernier now." : ""}`;
     }
   } catch (e) {
     $("#chartBox").innerHTML = errorBox(e);
@@ -683,7 +683,7 @@ async function mountBook(m) {
         </div>
         ${m.ask != null && side === "YES" && Math.abs(r.best - m.ask) >= 0.02 ? `<p class="src" style="margin:-4px 0 10px">The book moved since the last scan (ask was ${cents(m.ask)}). These figures use the live book.</p>` : ""}
         ${!r.full ? `<div class="action no">The book runs out after ${usd(r.spent)}. Only ${usd(depthUsd)} of ${side} is offered in total.</div>` : ""}
-        ${edge != null ? `<div class="action ${edge >= 0.02 ? (side === "YES" ? "yes" : "yes") : edge > 0 ? "none" : "no"}">${edge > 0 ? `After impact you still have <b>+${cents(edge)}</b> per share against AUSPEX's ${pct(win)}.` : `At this size the average price is above AUSPEX's ${pct(win)} for ${side}. Smaller orders keep more of the edge.`}</div>` : ""}`;
+        ${edge != null ? `<div class="action ${edge >= 0.02 ? (side === "YES" ? "yes" : "yes") : edge > 0 ? "none" : "no"}">${edge > 0 ? `After impact you still have <b>+${cents(edge)}</b> per share against Vernier's ${pct(win)}.` : `At this size the average price is above Vernier's ${pct(win)} for ${side}. Smaller orders keep more of the edge.`}</div>` : ""}`;
     // depth ladder: asks above, bids below
     const asks = yesLv.slice(0, 6).reverse(), bids = bk.bids.slice(0, 6);
     const maxUsd = Math.max(1, ...asks.concat(bids).map((l) => l.price * l.size));
@@ -835,7 +835,7 @@ async function viewFlow() {
       $("#fTrades").innerHTML = d.trades.length
         ? `<div class="flist">${d.trades.slice(0, 60).map((t) => `<div class="frow">
             <div class="f1">${t.id ? `<a href="#/m/${t.id}">${esc(t.title)}</a>` : `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)} ↗</a>`}<b class="mono">${usd(t.usd)}</b></div>
-            <div class="f2"><span class="${leanCls(t)}">${tradeVerb(t)} at ${cents(t.price)}</span>${t.model ? `<span class="tag ${t.model === "with" ? "yes" : "no"}">${t.model === "with" ? "Agrees with AUSPEX" : "Against AUSPEX"}</span>` : ""}<span class="grow"></span><a href="${profile(t.wallet)}" target="_blank" rel="noopener" class="t-who">${esc(t.name)}</a><span class="t-when">${sinceT(t.t)}</span></div></div>`).join("")}</div>`
+            <div class="f2"><span class="${leanCls(t)}">${tradeVerb(t)} at ${cents(t.price)}</span>${t.model ? `<span class="tag ${t.model === "with" ? "yes" : "no"}">${t.model === "with" ? "Agrees with Vernier" : "Against Vernier"}</span>` : ""}<span class="grow"></span><a href="${profile(t.wallet)}" target="_blank" rel="noopener" class="t-who">${esc(t.name)}</a><span class="t-when">${sinceT(t.t)}</span></div></div>`).join("")}</div>`
         : `<div class="empty slim">No trade this large in the recent feed.</div>`;
       $("#fMarkets").innerHTML = d.markets.map((g) => {
         const share = g.total ? g.toFirst / g.total : 0.5;
@@ -873,7 +873,7 @@ async function viewWatch() {
   if (!ids.length) return;
   try {
     const rows = await api(`/api/watch?ids=${ids.map(encodeURIComponent).join(",")}`);
-    $("#wList").innerHTML = `<div class="ytable"><div class="yrow wr yh"><span>Market</span><span class="r">YES now</span><span class="r">Since added</span><span class="r">AUSPEX</span><span class="r">Worth / share</span><span class="r">Closes in</span><span></span></div>
+    $("#wList").innerHTML = `<div class="ytable"><div class="yrow wr yh"><span>Market</span><span class="r">YES now</span><span class="r">Since added</span><span class="r">Vernier</span><span class="r">Worth / share</span><span class="r">Closes in</span><span></span></div>
       ${rows.map((r) => {
         const saved = w[r.id];
         if (!r.live) return `<div class="yrow wr"><span class="ym"><b>Market ${esc(r.id)}</b><small>Closed or no longer in the live scan</small></span><span></span><span></span><span></span><span></span><span></span><span>${starBtn(r.id, null)}</span></div>`;
@@ -936,11 +936,11 @@ async function viewHome() {
   setNav("home");
   const s = summary || (await refreshSummary());
   view.innerHTML = `
-    <section class="hero" aria-label="AUSPEX">
+    <section class="hero" aria-label="Vernier">
       <canvas id="field" aria-hidden="true"></canvas>
       <div class="hero-copy" id="heroCopy">
         <h1>${title("Read the odds", "before you take them.")}</h1>
-        <p class="hero-sub">AUSPEX prices Polymarket crypto markets from the live coin price, then shows where the crowd is off after trading costs.</p>
+        <p class="hero-sub">Vernier prices Polymarket crypto markets from the live coin price, then shows where the crowd is off after trading costs.</p>
         <div class="cta-wrap"><a class="cta" href="#/board">Open the board</a></div>
       </div>
       <div class="strip" id="strip">${stripItems(s)}</div>

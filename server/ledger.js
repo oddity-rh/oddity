@@ -7,7 +7,7 @@ import path from "node:path";
 import { AbiCoder, keccak256, concat, getBytes, Wallet, JsonRpcProvider, Contract } from "ethers";
 import { fetchMarketsById, settledOutcome } from "./polymarket.js";
 
-const FILE = path.resolve(process.env.AUSPEX_DATA || "data", "ledger.json");
+const FILE = path.resolve(process.env.Vernier_DATA || "data", "ledger.json");
 const coder = AbiCoder.defaultAbiCoder();
 let db = load();
 

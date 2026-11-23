@@ -2,7 +2,7 @@
 // sides, reads the fine print, and returns a probability as JSON.
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = process.env.AUSPEX_MODEL || "claude-opus-5-5";
+const MODEL = process.env.Vernier_MODEL || "claude-opus-5-5";
 let client = null;
 
 export function aiEnabled() {

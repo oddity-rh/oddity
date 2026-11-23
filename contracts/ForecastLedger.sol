@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-/// @title AUSPEX ForecastLedger
-/// @notice Append-only hourly Merkle roots of AUSPEX forecasts, posted before markets settle.
+/// @title Vernier ForecastLedger
+/// @notice Append-only hourly Merkle roots of Vernier forecasts, posted before markets settle.
 /// Leaves: keccak256(keccak256(abi.encode(uint64 hour, bytes32 conditionId, uint16 fairBps, uint16 crowdBps))).
 /// Pairs are hashed in sorted order (OpenZeppelin MerkleProof compatible).
 /// Holds no funds: no payable, no token transfers, no approvals.

@@ -45,7 +45,7 @@ const agent = new https.Agent({ keepAlive: true, maxSockets: 16, lookup });
 
 export function getJson(url, { timeout = 20000, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { agent, timeout, headers: { "user-agent": "auspex/0.1", accept: "application/json", "accept-encoding": "gzip, br", ...headers } }, (res) => {
+    const req = https.get(url, { agent, timeout, headers: { "user-agent": "vernier/0.1", accept: "application/json", "accept-encoding": "gzip, br", ...headers } }, (res) => {
       const enc = res.headers["content-encoding"];
       const stream = enc === "gzip" ? res.pipe(zlib.createGunzip()) : enc === "br" ? res.pipe(zlib.createBrotliDecompress()) : res;
       let body = "";

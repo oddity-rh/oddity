@@ -6,12 +6,12 @@ import * as flow from "./flow.js";
 const TOOLS = [
   {
     name: "read_market",
-    description: "Price one Polymarket market: crowd price, AUSPEX fair probability (when modeled), executable edge after the spread, quarter-Kelly stake, and fine-print flags. Accepts a polymarket.com/event URL, a slug, a market id, or words from the question.",
+    description: "Price one Polymarket market: crowd price, Vernier fair probability (when modeled), executable edge after the spread, quarter-Kelly stake, and fine-print flags. Accepts a polymarket.com/event URL, a slug, a market id, or words from the question.",
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   },
   {
     name: "list_price_gaps",
-    description: "Live markets where the AUSPEX model disagrees with the order book by more than the cost of trading. Sorted by edge per share.",
+    description: "Live markets where the Vernier model disagrees with the order book by more than the cost of trading. Sorted by edge per share.",
     inputSchema: { type: "object", properties: { domain: { type: "string", enum: ["all", "crypto", "macro", "ai", "world", "politics", "other"] }, limit: { type: "number" } } },
   },
   {
@@ -32,31 +32,31 @@ const TOOLS = [
   {
     name: "ai_read",
     description: "Run a researched AI forecast (web search, base rate, fine print) on a live market id. Rate limited per caller.",
-    inputSchema: { type: "object", properties: { marketId: { type: "string" }, wallet: { type: "string", description: "Optional Robinhood Chain address holding $AUSPEX for a higher daily limit" } }, required: ["marketId"] },
+    inputSchema: { type: "object", properties: { marketId: { type: "string" }, wallet: { type: "string", description: "Optional Robinhood Chain address holding $VERNIER for a higher daily limit" } }, required: ["marketId"] },
   },
   {
     name: "track_record",
-    description: "Settled forecasts scored against outcomes: AUSPEX Brier score vs the market price at the same moment, calibration buckets, and recent results.",
+    description: "Settled forecasts scored against outcomes: Vernier Brier score vs the market price at the same moment, calibration buckets, and recent results.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "get_seal",
-    description: "Hourly Merkle seal of AUSPEX forecasts, with every leaf and its proof. Omit hour for the list of recent seals.",
+    description: "Hourly Merkle seal of Vernier forecasts, with every leaf and its proof. Omit hour for the list of recent seals.",
     inputSchema: { type: "object", properties: { hour: { type: "number", description: "Unix seconds at the top of the hour" } } },
   },
   {
     name: "list_yield",
-    description: "Near-certain outcomes (price 90–99.5¢) bought to hold to resolution: return, annualised return, days left, depth, rule alerts, and the AUSPEX model's probability where modeled. Sorted by annualised return.",
+    description: "Near-certain outcomes (price 90–99.5¢) bought to hold to resolution: return, annualised return, days left, depth, rule alerts, and the Vernier model's probability where modeled. Sorted by annualised return.",
     inputSchema: { type: "object", properties: { minPrice: { type: "number", description: "0.9–0.995, default 0.95" }, maxDays: { type: "number", description: "Only outcomes paying out within this many days" }, limit: { type: "number" } } },
   },
   {
     name: "list_flow",
-    description: "Large trades across all of Polymarket (newest first), the markets drawing the most large-trade money with its direction, and the biggest 24h price moves. Trades in modeled markets say whether they agree with AUSPEX.",
+    description: "Large trades across all of Polymarket (newest first), the markets drawing the most large-trade money with its direction, and the biggest 24h price moves. Trades in modeled markets say whether they agree with Vernier.",
     inputSchema: { type: "object", properties: { minUsd: { type: "number", enum: [1000, 5000, 25000] }, limit: { type: "number" } } },
   },
   {
     name: "fill_cost",
-    description: "Walk the live order book for one market: average price, shares and price impact for buying a USD amount of YES or NO, and the edge left against AUSPEX's probability.",
+    description: "Walk the live order book for one market: average price, shares and price impact for buying a USD amount of YES or NO, and the edge left against Vernier's probability.",
     inputSchema: { type: "object", properties: { marketId: { type: "string" }, side: { type: "string", enum: ["YES", "NO"] }, usd: { type: "number" } }, required: ["marketId", "side", "usd"] },
   },
 ];
@@ -107,7 +107,7 @@ async function callTool(name, a, ctx) {
       const avg = shares ? spent / shares : null;
       const row = engine.getState().board.find((r) => r.id === m.id);
       const win = row?.fair == null ? null : side === "YES" ? row.fair : 1 - row.fair;
-      return { marketId: m.id, question: m.question, side, requestedUsd: want, filledUsd: spent, shares, avgPrice: avg, bestPrice: levels[0]?.price ?? null, priceImpact: avg != null && levels[0] ? avg - levels[0].price : null, auspexProbability: win, edgeAfterImpact: win != null && avg != null ? win - avg : null };
+      return { marketId: m.id, question: m.question, side, requestedUsd: want, filledUsd: spent, shares, avgPrice: avg, bestPrice: levels[0]?.price ?? null, priceImpact: avg != null && levels[0] ? avg - levels[0].price : null, vernierProbability: win, edgeAfterImpact: win != null && avg != null ? win - avg : null };
     }
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
@@ -118,7 +118,7 @@ async function one(msg, ctx) {
   const { id, method, params = {} } = msg || {};
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   if (id === undefined) return null; // notification
-  if (method === "initialize") return ok({ protocolVersion: params.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "auspex", version: "0.1.0" } });
+  if (method === "initialize") return ok({ protocolVersion: params.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "vernier", version: "0.1.0" } });
   if (method === "ping") return ok({});
   if (method === "tools/list") return ok({ tools: TOOLS });
   if (method === "tools/call") {

@@ -1,4 +1,4 @@
-# AUSPEX
+# Vernier
 > Polymarket prices read against a real model: live price gaps after trading costs, ladder breaks, basket sums, fine-print flags, and an hourly sealed, outcome-scored track record.
 
 - Price gaps: /#/board
