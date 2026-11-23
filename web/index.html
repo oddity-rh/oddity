@@ -2,48 +2,60 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AUSPEX — Polymarket prices, read against a real model</title>
-  <meta name="description" content="AUSPEX prices Polymarket crypto markets from live spot and volatility, finds ladder and basket mispricings, flags fine print, and keeps a public, hash-sealed track record." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>AUSPEX — read the odds before you take them</title>
+  <meta name="description" content="AUSPEX prices Polymarket crypto markets from the live coin price and volatility, finds ladder and basket mispricings, flags fine print, and keeps a sealed public track record." />
   <meta property="og:title" content="AUSPEX — read the odds before you take them" />
   <meta property="og:description" content="Live Polymarket price gaps after trading costs, ladder breaks, basket sums, fine print and a sealed track record." />
+  <meta name="theme-color" content="#ffffff" />
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header class="top">
+  <header class="top" id="top">
     <div class="top-in">
       <a class="brand" href="#/" aria-label="AUSPEX home">
-        <img src="/logo.svg" alt="" width="34" height="34" />
-        <span class="brand-word">AUSPEX</span>
+        <svg class="mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.6 21.4V9.6c0-3.6 2.5-5.9 5.4-5.9 2.6 0 4.4 1.8 4.4 4.1 0 2.1-1.6 3.6-3.5 3.6-1.6 0-2.8-1.2-2.8-2.6 0-1.2.9-2.1 2-2.1" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>AUSPEX</span>
       </a>
-      <nav class="nav" aria-label="Sections">
-        <a href="#/" data-nav="board">Price gaps</a>
-        <a href="#/ladders" data-nav="ladders">Ladder breaks</a>
+      <nav class="nav" id="nav" aria-label="Sections">
+        <a href="#/board" data-nav="board">Price gaps</a>
+        <a href="#/ladders" data-nav="ladders">Ladders</a>
         <a href="#/baskets" data-nav="baskets">Baskets</a>
         <a href="#/fineprint" data-nav="fineprint">Fine print</a>
         <a href="#/record" data-nav="record">Track record</a>
-        <a href="#/agents" data-nav="agents">Agents &amp; $AUSPEX</a>
       </nav>
-      <div class="top-status" id="topStatus" title="Time since the last full market scan"><span class="dot"></span><span id="topStatusText">Scanning…</span></div>
+      <a class="pill" href="#/agents" data-nav="agents">Agents &amp; API</a>
+      <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><span></span><span></span></button>
+    </div>
+    <div class="sheet" id="sheet" hidden>
+      <a href="#/board">Price gaps</a>
+      <a href="#/ladders">Ladder breaks</a>
+      <a href="#/baskets">Baskets</a>
+      <a href="#/fineprint">Fine print</a>
+      <a href="#/record">Track record</a>
+      <a href="#/agents">Agents &amp; API</a>
     </div>
   </header>
 
-  <main id="view" class="wrap" tabindex="-1"></main>
+  <main id="view" tabindex="-1"></main>
 
-  <footer class="foot wrap">
-    <div>
-      <strong>AUSPEX</strong> reads public Polymarket and Coinbase data. Prices refresh every 3 minutes. Forecasts are sealed hourly and scored when markets settle.
+  <footer class="foot" id="foot">
+    <div class="foot-in">
+      <div class="foot-brand">
+        <b>AUSPEX</b>
+        <p>Reads public Polymarket and Coinbase data. Prices refresh every 3 minutes; forecasts are sealed every hour and scored when markets settle.</p>
+      </div>
+      <div class="foot-cols">
+        <div><small>Read</small><a href="#/board">Price gaps</a><a href="#/ladders">Ladder breaks</a><a href="#/baskets">Baskets</a><a href="#/fineprint">Fine print</a></div>
+        <div><small>Proof</small><a href="#/record">Track record</a><a href="#/agents">MCP &amp; API</a><a href="/llms.txt">llms.txt</a></div>
+        <div><small>$AUSPEX</small><span id="footToken">Contract announced on X</span><span>Robinhood Chain</span></div>
+      </div>
     </div>
-    <div class="foot-links">
-      <a href="/llms.txt">llms.txt</a>
-      <a href="#/agents">MCP &amp; API</a>
-      <span id="footToken">$AUSPEX contract: announced on X</span>
-    </div>
-    <p class="fine">Not financial advice. Independent tool; not affiliated with Polymarket, Coinbase or Robinhood.</p>
+    <p class="foot-fine">Not financial advice. Independent tool, not affiliated with Polymarket, Coinbase or Robinhood.</p>
   </footer>
 
   <script src="/vendor/ethers.js" defer></script>
