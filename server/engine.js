@@ -133,6 +133,7 @@ export function summary() {
     ladderBreaks: state.ladders.length,
     bookArbs: state.books.filter((b) => b.verdict === "buy_all" || b.verdict === "sell_all").length,
     fineFlags: state.fine.filter((f) => f.level === "high").length,
+    yields: yields({ minPrice: 0.95 }).filter((y) => y.daysLeft <= 31 && y.risk !== "high").length,
     domains: DOMAIN_LIST,
     minEdge: MIN_EDGE,
   };
@@ -188,4 +189,107 @@ export async function marketView(m, ev) {
         .map((x) => ({ id: x.id, label: x.label || x.question, yes: x.yes, bid: x.bid, ask: x.ask }))
     : [];
   return { ...row, description: m.description, resolutionSource: m.resolutionSource, ai: getAiRead(m.id), siblings, ladder: state.ladders.filter((l) => l.eventId === m.eventId), book: event ? bookSums(event) : null };
+}
+
+/* ---------- yield, movers, flow, watchlist ---------- */
+
+// Near-certain outcomes bought to hold until resolution ("bonding").
+export function yields({ minPrice = 0.9 } = {}) {
+  const out = [];
+  for (const m of state.byMarket.values()) {
+    if (!m.acceptingOrders || m.daysLeft == null || m.daysLeft < 0.05 || m.daysLeft > 365 || m.bid == null || m.ask == null) continue;
+    if (m.liquidity < 1000) continue;
+    const opts = [
+      { side: "YES", price: m.ask },
+      { side: "NO", price: 1 - m.bid },
+    ];
+    for (const o of opts) {
+      if (!(o.price >= minPrice && o.price <= 0.995)) continue;
+      const ret = (1 - o.price) / o.price;
+      const row = state.board.find((r) => r.id === m.id);
+      const fair = row?.fair ?? null;
+      const modelWin = fair == null ? null : o.side === "YES" ? fair : 1 - fair;
+      const fp = finePrint(m);
+      out.push({
+        id: m.id,
+        question: m.question,
+        label: m.label,
+        eventTitle: m.eventTitle,
+        url: m.url,
+        domain: m.domain,
+        side: o.side,
+        outcome: o.side === "YES" ? m.outcomes?.[0] || "Yes" : m.outcomes?.[1] || "No",
+        price: o.price,
+        ret,
+        apr: ret * (365 / m.daysLeft),
+        daysLeft: m.daysLeft,
+        end: m.end,
+        liquidity: m.liquidity,
+        volume24h: m.volume24h,
+        fees: m.feesEnabled,
+        modelWin,
+        risk: fp.level,
+        riskNotes: fp.flags.filter((f) => f.level !== "low").map((f) => f.title),
+      });
+    }
+  }
+  return out.sort((a, b) => b.apr - a.apr);
+}
+
+export function movers(limit = 24) {
+  return [...state.byMarket.values()]
+    .filter((m) => m.volume24h >= 5000 && m.yes > 0.02 && m.yes < 0.98 && Math.abs(m.change1d) >= 0.03)
+    .sort((a, b) => Math.abs(b.change1d) - Math.abs(a.change1d))
+    .slice(0, limit)
+    .map((m) => ({ id: m.id, question: m.question, eventTitle: m.eventTitle, yes: m.yes, change1d: m.change1d, volume24h: m.volume24h, daysLeft: m.daysLeft, domain: m.domain }));
+}
+
+let byCondition = { at: 0, map: new Map() };
+export function marketByCondition(cid) {
+  if (byCondition.at !== state.scannedAt) {
+    byCondition = { at: state.scannedAt, map: new Map([...state.byMarket.values()].map((m) => [m.conditionId, m])) };
+  }
+  return byCondition.map.get(cid) || null;
+}
+
+// Large trades joined to our own read of the same market.
+export function annotateFlow(trades) {
+  return trades.map((t) => {
+    const m = marketByCondition(t.conditionId);
+    const row = m && state.board.find((r) => r.id === m.id);
+    // Which way does this trade lean? +1 toward the first outcome (YES), -1 toward the second.
+    const lean = (t.side === "BUY" ? 1 : -1) * (t.outcomeIndex === 0 ? 1 : -1);
+    let model = null;
+    if (row?.fair != null && t.outcomeIndex != null) {
+      const crowd = m.yes;
+      const weSay = row.fair - crowd; // >0: we think YES is cheap
+      if (Math.abs(weSay) >= 0.02) model = Math.sign(weSay) === lean ? "with" : "against";
+    }
+    return { ...t, id: m?.id || null, lean, model, url: t.eventSlug ? `https://polymarket.com/event/${t.eventSlug}` : null };
+  });
+}
+
+export function flowSummary(trades) {
+  const by = new Map();
+  for (const t of trades) {
+    const k = t.conditionId;
+    if (!by.has(k)) by.set(k, { conditionId: k, id: t.id, title: t.title, url: t.url, toFirst: 0, toSecond: 0, n: 0, first: null, second: null });
+    const g = by.get(k);
+    g.n++;
+    if (t.lean > 0) g.toFirst += t.usd;
+    else g.toSecond += t.usd;
+    if (t.outcomeIndex === 0) g.first = t.outcome;
+    if (t.outcomeIndex === 1) g.second = t.outcome;
+  }
+  return [...by.values()].map((g) => ({ ...g, total: g.toFirst + g.toSecond, net: g.toFirst - g.toSecond })).sort((a, b) => b.total - a.total).slice(0, 12);
+}
+
+export async function watch(ids) {
+  const out = [];
+  for (const id of ids.slice(0, 60)) {
+    const m = state.byMarket.get(String(id));
+    if (m) out.push({ ...priceRow(m, state.board.find((r) => r.id === m.id) && { fair: state.board.find((r) => r.id === m.id).fair, model: state.board.find((r) => r.id === m.id).model }), live: true });
+    else out.push({ id: String(id), live: false });
+  }
+  return out;
 }

@@ -55,6 +55,7 @@ export function normalizeMarket(m, event) {
     description: m.description || event?.description || "",
     resolutionSource: m.resolutionSource || event?.resolutionSource || "",
     outcomes: arr(m.outcomes),
+    tokens: arr(m.clobTokenIds).map(String),
     yes,
     bid,
     ask,

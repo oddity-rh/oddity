@@ -1,6 +1,7 @@
 // Minimal Streamable-HTTP MCP server (JSON responses, stateless).
 import * as engine from "./engine.js";
 import * as ledger from "./ledger.js";
+import * as flow from "./flow.js";
 
 const TOOLS = [
   {
@@ -43,6 +44,21 @@ const TOOLS = [
     description: "Hourly Merkle seal of AUSPEX forecasts, with every leaf and its proof. Omit hour for the list of recent seals.",
     inputSchema: { type: "object", properties: { hour: { type: "number", description: "Unix seconds at the top of the hour" } } },
   },
+  {
+    name: "list_yield",
+    description: "Near-certain outcomes (price 90–99.5¢) bought to hold to resolution: return, annualised return, days left, depth, rule alerts, and the AUSPEX model's probability where modeled. Sorted by annualised return.",
+    inputSchema: { type: "object", properties: { minPrice: { type: "number", description: "0.9–0.995, default 0.95" }, maxDays: { type: "number", description: "Only outcomes paying out within this many days" }, limit: { type: "number" } } },
+  },
+  {
+    name: "list_flow",
+    description: "Large trades across all of Polymarket (newest first), the markets drawing the most large-trade money with its direction, and the biggest 24h price moves. Trades in modeled markets say whether they agree with AUSPEX.",
+    inputSchema: { type: "object", properties: { minUsd: { type: "number", enum: [1000, 5000, 25000] }, limit: { type: "number" } } },
+  },
+  {
+    name: "fill_cost",
+    description: "Walk the live order book for one market: average price, shares and price impact for buying a USD amount of YES or NO, and the edge left against AUSPEX's probability.",
+    inputSchema: { type: "object", properties: { marketId: { type: "string" }, side: { type: "string", enum: ["YES", "NO"] }, usd: { type: "number" } }, required: ["marketId", "side", "usd"] },
+  },
 ];
 
 const lim = (n, d, max = 50) => Math.max(1, Math.min(max, Number(n) || d));
@@ -65,6 +81,34 @@ async function callTool(name, a, ctx) {
       return ledger.trackRecord();
     case "get_seal":
       return a.hour ? ledger.epochDetail(a.hour) || { error: "No seal for that hour" } : ledger.epochs(24);
+    case "list_yield": {
+      const min = Math.min(0.995, Math.max(0.9, Number(a.minPrice) || 0.95));
+      return engine.yields({ minPrice: min }).filter((y) => !a.maxDays || y.daysLeft <= a.maxDays).slice(0, lim(a.limit, 20));
+    }
+    case "list_flow": {
+      const min = [1000, 5000, 25000].includes(Number(a.minUsd)) ? Number(a.minUsd) : 5000;
+      const t = engine.annotateFlow(await flow.bigTrades(min));
+      return { trades: t.slice(0, lim(a.limit, 25, 100)), markets: engine.flowSummary(t), movers: engine.movers(12) };
+    }
+    case "fill_cost": {
+      const m = engine.getState().byMarket.get(String(a.marketId));
+      if (!m) return { error: "Market not found in the live scan" };
+      const bk = await flow.book(m);
+      const side = a.side === "NO" ? "NO" : "YES";
+      const levels = side === "YES" ? bk.asks : bk.bids.map((x) => ({ price: 1 - x.price, size: x.size }));
+      const want = Math.max(1, Number(a.usd) || 100);
+      let spent = 0, shares = 0;
+      for (const l of levels) {
+        if (spent >= want) break;
+        const take = Math.min(want - spent, l.price * l.size);
+        spent += take;
+        shares += take / l.price;
+      }
+      const avg = shares ? spent / shares : null;
+      const row = engine.getState().board.find((r) => r.id === m.id);
+      const win = row?.fair == null ? null : side === "YES" ? row.fair : 1 - row.fair;
+      return { marketId: m.id, question: m.question, side, requestedUsd: want, filledUsd: spent, shares, avgPrice: avg, bestPrice: levels[0]?.price ?? null, priceImpact: avg != null && levels[0] ? avg - levels[0].price : null, auspexProbability: win, edgeAfterImpact: win != null && avg != null ? win - avg : null };
+    }
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
   }

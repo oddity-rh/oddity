@@ -23,20 +23,26 @@
       </a>
       <nav class="nav" id="nav" aria-label="Sections">
         <a href="#/board" data-nav="board">Price gaps</a>
-        <a href="#/ladders" data-nav="ladders">Ladders</a>
-        <a href="#/baskets" data-nav="baskets">Baskets</a>
+        <a href="#/yield" data-nav="yield">Yield</a>
+        <a href="#/flow" data-nav="flow">Flow</a>
+        <a href="#/ladders" data-nav="arb">Arbitrage</a>
         <a href="#/fineprint" data-nav="fineprint">Fine print</a>
-        <a href="#/record" data-nav="record">Track record</a>
+        <a href="#/record" data-nav="record">Record</a>
       </nav>
-      <a class="pill" href="#/agents" data-nav="agents">Agents &amp; API</a>
+      <div class="top-act">
+        <a class="watch-link" href="#/watch" data-nav="watch" aria-label="Watchlist" title="Your watchlist"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span id="watchCount"></span></a>
+        <a class="pill" href="#/agents" data-nav="agents">Agents &amp; API</a>
+      </div>
       <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><span></span><span></span></button>
     </div>
     <div class="sheet" id="sheet" hidden>
       <a href="#/board">Price gaps</a>
-      <a href="#/ladders">Ladder breaks</a>
-      <a href="#/baskets">Baskets</a>
+      <a href="#/yield">Yield</a>
+      <a href="#/flow">Flow</a>
+      <a href="#/ladders">Arbitrage</a>
       <a href="#/fineprint">Fine print</a>
       <a href="#/record">Track record</a>
+      <a href="#/watch">Watchlist</a>
       <a href="#/agents">Agents &amp; API</a>
     </div>
   </header>
@@ -50,8 +56,8 @@
         <p>Reads public Polymarket and Coinbase data. Prices refresh every 3 minutes; forecasts are sealed every hour and scored when markets settle.</p>
       </div>
       <div class="foot-cols">
-        <div><small>Read</small><a href="#/board">Price gaps</a><a href="#/ladders">Ladder breaks</a><a href="#/baskets">Baskets</a><a href="#/fineprint">Fine print</a></div>
-        <div><small>Proof</small><a href="#/record">Track record</a><a href="#/agents">MCP &amp; API</a><a href="/llms.txt">llms.txt</a></div>
+        <div><small>Read</small><a href="#/board">Price gaps</a><a href="#/yield">Yield</a><a href="#/flow">Flow</a><a href="#/ladders">Ladder breaks</a><a href="#/baskets">Baskets</a><a href="#/fineprint">Fine print</a></div>
+        <div><small>Yours</small><a href="#/watch">Watchlist</a><a href="#/record">Track record</a><a href="#/agents">MCP &amp; API</a><a href="/llms.txt">llms.txt</a></div>
         <div><small>$AUSPEX</small><span id="footToken">Contract announced on X</span><span>Robinhood Chain</span></div>
       </div>
     </div>

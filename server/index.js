@@ -7,6 +7,7 @@ import * as ledger from "./ledger.js";
 import { aiEnabled, aiRead } from "./ai.js";
 import { tierOf, takeQuota, refundQuota, token, TIERS } from "./tier.js";
 import { handleMcp } from "./mcp.js";
+import * as flow from "./flow.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(here, "../web");
@@ -74,6 +75,29 @@ async function api(req, res, url) {
     const v = await engine.lookup(qs.get("q") || qs.get("id") || "");
     return v ? send(res, 200, v) : send(res, 404, { error: "No live market matched. Paste a polymarket.com/event/… link or a few words from the question." });
   }
+  if (["/api/history", "/api/book", "/api/trades", "/api/holders"].includes(p)) {
+    const m = engine.getState().byMarket.get(String(qs.get("id") || ""));
+    if (!m) return send(res, 404, { error: "Market not found in the live scan" });
+    try {
+      if (p === "/api/history") return send(res, 200, await flow.history(m, qs.get("range") || "1w"));
+      if (p === "/api/book") return send(res, 200, await flow.book(m));
+      if (p === "/api/trades") return send(res, 200, await flow.trades(m));
+      return send(res, 200, await flow.holders(m));
+    } catch (e) {
+      return send(res, 502, { error: "Polymarket did not answer in time. Try again in a moment." });
+    }
+  }
+  if (p === "/api/flow") {
+    const min = [500, 1000, 5000, 25000].includes(Number(qs.get("min"))) ? Number(qs.get("min")) : 1000;
+    try {
+      const t = engine.annotateFlow(await flow.bigTrades(min));
+      return send(res, 200, { min, trades: t.slice(0, 120), markets: engine.flowSummary(t), movers: engine.movers() });
+    } catch {
+      return send(res, 502, { error: "Polymarket did not answer in time. Try again in a moment." });
+    }
+  }
+  if (p === "/api/yield") return send(res, 200, engine.yields({ minPrice: 0.9 }).slice(0, 300));
+  if (p === "/api/watch") return send(res, 200, await engine.watch(String(qs.get("ids") || "").split(",").filter(Boolean)));
   if (p === "/api/ladders") return send(res, 200, engine.getState().ladders.slice(0, 100));
   if (p === "/api/books") return send(res, 200, engine.getState().books.slice(0, 100));
   if (p === "/api/fineprint") return send(res, 200, engine.getState().fine);
