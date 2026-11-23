@@ -919,8 +919,6 @@ function stripItems(s) {
     ["#/yield", s.yields ?? 0, "yields this month"],
     ["#/fineprint", s.fineFlags, "rule alerts"],
     ["#/record", (s.ledger?.forecasts ?? 0).toLocaleString(), "forecasts sealed"],
-    ["#/record", s.ledger?.epochs ?? 0, "hourly seals"],
-    ["#/board", ago(s.scannedAt).replace(" ago", ""), "since last scan"],
   ];
   const one = (dup) => items.map(([h, b, l]) => `<a href="${h}" class="${dup ? "dup" : ""}" ${dup ? 'aria-hidden="true" tabindex="-1"' : ""}><b>${esc(b)}</b><span>${esc(l)}</span></a>`).join("");
   return `<div class="strip-in"><div class="strip-track">${one(false)}${one(true)}</div></div>`;
