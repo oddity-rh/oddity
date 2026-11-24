@@ -26,3 +26,12 @@ RH_RPC_URL=https://rpc.mainnet.chain.robinhood.com
 Token CA goes in `data/token.json` as `{"ca":"0x…"}`.
 
 Network: hostnames resolve over DNS-over-HTTPS (1.1.1.1) because some ISPs rewrite polymarket.com.
+
+## Engine
+
+- **Every market priced.** Crypto price markets: price-path model. Everything else: one primary market per event through a four-signal calibrator (book middle, longshot/lock-up bias, 24h move reversal, sibling sum), each signal capped and shown as a waterfall. Trades are called at |move| ≥ 2.2 pts with > 1¢ left after half the spread. Markets closing within 6 h are skipped.
+- **AI panel.** Base-rate analyst (web search, quotes checked against live data) → trap devil → chief forecaster. Two strongest gaps are read automatically each hour when `ANTHROPIC_API_KEY` has credit.
+- **Trap radar** (score 0–98), **outcome sums** (full set < $1, bids > $1, overround, unlisted field), **Kelly slate** (¼-Kelly, 1/√k topic shrink, cap).
+- **Traders & wallets** from Data API v2: leaderboard, biggest wins, wallet check with positions scored vs Vernier, smart holders on market pages.
+- **Liquidity rewards, holding rewards (+4%/yr folded into yield), settling now** (past end / UMA proposed / disputed).
+- **Watchlist price alerts** (browser notifications), **burn pass** (burn ≥ BURN_MIN $VERNIER to dead → top tier 7 days), **CLI** `bin/vernier.js` (scan, gaps, arb, traps, yield, slate, wallet, traders, rewards, mcp, init), `web/skill.md`.
