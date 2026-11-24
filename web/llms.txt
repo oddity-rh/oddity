@@ -1,13 +1,15 @@
 # Vernier
-> Polymarket prices read against a real model: live price gaps after trading costs, ladder breaks, basket sums, fine-print flags, and an hourly sealed, outcome-scored track record.
+> Polymarket prices read against a model: crypto price markets from live spot and volatility, every other market from four order-book signals with a per-signal breakdown, a three-role AI panel, ladder breaks, outcome sums, trap radar, Kelly slates, and an hourly sealed, outcome-scored track record.
 
-- Price gaps: /#/board
+- Price gaps: /#/board (filter by topic and by model)
 - Yield (near-certain outcomes, annualised): /#/yield
 - Flow (large trades, most size, 24h movers): /#/flow
-- Watchlist (stored in your browser): /#/watch
-- Ladder breaks: /#/ladders
-- Baskets: /#/baskets
-- Fine print: /#/fineprint
+- Slate (several bets sized together): /#/slate
+- Ladder breaks: /#/ladders · Baskets: /#/baskets · Outcome sums: /#/negrisk
+- Fine print: /#/fineprint · Trap radar: /#/traps
 - Track record: /#/record
+- Watchlist (stored in your browser): /#/watch
+- Agent skill: /skill.md
+- CLI: /vernier.js (node vernier.js help)
 - MCP (Streamable HTTP, JSON-RPC 2.0): /mcp
-- API: /api/board?gaps=1, /api/yield, /api/flow?min=5000, /api/book?id=, /api/history?id=&range=1d|1w|1m|all, /api/trades?id=, /api/holders?id=, /api/market?q=, /api/ladders, /api/books, /api/fineprint, /api/record, /api/seals, /api/seals/{hour}
+- API: /api/board?gaps=1&domain=&model=price|actuarial, /api/market?q=, /api/negrisk?mode=all|closed|open, /api/traps, /api/slate?bankroll=&cap=&ids=, /api/yield, /api/flow?min=5000, /api/book?id=, /api/history?id=&range=1d|1w|1m|all, /api/trades?id=, /api/holders?id=, /api/ladders, /api/books, /api/fineprint, /api/record, /api/seals, /api/seals/{hour}, /api/tier?wallet=, /api/burns

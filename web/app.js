@@ -14,6 +14,9 @@ const timeLeft = (days) => {
   if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} h`;
   return `${days.toFixed(days < 10 ? 1 : 0)} days`;
 };
+const dollars = (x) => (x == null ? "–" : `$${x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const pts = (x, d = 1) => (x == null ? "–" : `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)} pts`);
+const MODEL_TAG = { "price-path": "Price model", actuarial: "Order-book signals", "ai-read": "AI panel" };
 const ago = (t) => {
   const s = Math.max(0, (Date.now() - t) / 1000);
   return s < 60 ? `${Math.round(s)}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
@@ -83,7 +86,7 @@ function fineBadge(f) {
 function marketCard(r) {
   const tag = r.side && r.edge >= (summary?.minEdge ?? 0.02) ? `<span class="tag ${r.side === "YES" ? "yes" : "no"}">+${cents(r.edge)} on ${r.side}</span>` : `<span class="tag">Fairly priced</span>`;
   return `<a class="card" href="#/m/${encodeURIComponent(r.id)}">
-    <div class="card-top"><span class="tag">${esc(r.inputs?.asset || r.domain?.label || "")}${r.model === "ai-read" ? " · AI read" : ""}</span><span class="ct-r">${tag}${starBtn(r.id, r.yes)}</span></div>
+    <div class="card-top"><span class="tag">${esc(r.inputs?.asset || r.domain?.label || "")} · ${MODEL_TAG[r.model] || "Model"}</span><span class="ct-r">${tag}${starBtn(r.id, r.yes)}</span></div>
     <p class="q">${esc(r.question)}</p>
     <div class="pair"><div><small>Market says</small><b>${pct(r.yes)}</b></div><div class="ours"><small>Vernier says</small><b>${pct(r.fair)}</b></div></div>
     ${scale(r.yes, r.fair, r.side)}
@@ -112,39 +115,45 @@ async function viewBoard() {
   setNav("board");
   const s = summary || (await refreshSummary());
   const asset = store.get("asset", "ALL");
+  const topic = store.get("topic", "all");
+  const src = store.get("src", "all");
   const onlyGaps = store.get("onlyGaps", true);
   view.innerHTML = `
     <section class="head split">
       <div class="head-l">
       <p class="crumb">Price gaps</p>
       <h1>${s?.scannedAt ? title(`${s.gaps} Polymarket prices`, "are off by more than the cost to trade.") : title("Reading every", "live Polymarket price…")}</h1>
-      <p class="lede">For each crypto price market we compute the odds from the live coin price, how much it has been moving, and the time left. When our odds beat the price you can actually buy at, it shows up here.</p>
+      <p class="lede">Crypto price markets are priced from the live coin price, its volatility and the time left. Every other topic gets the crowd price corrected by four order-book signals, each shown on the market page. When our odds beat the price you can buy at, it shows up here.</p>
       ${searchForm()}
       </div>
       <div class="stats">
         <div class="stat"><b>${s?.markets?.toLocaleString() ?? "–"}</b><span>live markets watched (sports excluded)</span></div>
-        <div class="stat"><b>${s?.modeled ?? "–"}</b><span>priced by our model right now</span></div>
+        <div class="stat"><b>${s?.priceModeled ?? "–"} + ${s?.calibrated ?? "–"}</b><span>priced now: crypto price model + order-book signals</span></div>
         <a class="stat" href="#/ladders"><b>${s?.ladderBreaks ?? "–"}</b><span>ladder breaks: locked profit at today's prices</span></a>
         <a class="stat" href="#/record"><b>${s?.ledger?.forecasts ?? "–"}</b><span>forecasts on the public record</span></a>
       </div>
     </section>
     <div class="explain">
       <div><b>○&nbsp; Market says</b>The YES price on Polymarket, read as a probability. 34¢ means the crowd gives it 34%.</div>
-      <div><b>◆&nbsp; Vernier says</b>Our probability from the live price model. The bar between them is the gap: green when YES is cheap, red when NO is.</div>
+      <div><b>◆&nbsp; Vernier says</b>Our probability: from the price model for crypto prices, from four order-book signals for everything else. Green bar when YES is cheap, red when NO is.</div>
       <div><b>Worth per share</b>Our probability minus the price you would pay right now, after crossing the buy/sell gap. We list it only when it is ${cents(s?.minEdge ?? 0.02, 0)} or more.</div>
     </div>
     <div class="toolbar" id="toolbar">
-      ${["ALL", "BTC", "ETH", "SOL", "XRP", "DOGE"].map((a) => `<button class="chip ${a === asset ? "on" : ""}" data-asset="${a}">${a === "ALL" ? "All coins" : a}</button>`).join("")}
+      ${[["all", "All topics"], ...(s?.domains || []).map((d) => [d.id, d.label])].map(([id, l]) => `<button class="chip ${id === topic ? "on" : ""}" data-topic="${id}">${esc(l)}</button>`).join("")}
+      ${topic === "crypto" ? `<span class="tsep"></span>${["ALL", "BTC", "ETH", "SOL", "XRP", "DOGE"].map((a) => `<button class="chip sm ${a === asset ? "on" : ""}" data-asset="${a}">${a === "ALL" ? "All coins" : a}</button>`).join("")}` : ""}
       <span class="spacer"></span>
+      <div class="seg mini" id="srcSeg" title="Which model priced the market">${[["all", "Any model"], ["price", "Price model"], ["actuarial", "Order-book"]].map(([id, l]) => `<button class="${id === src ? "on" : ""}" data-src="${id}">${l}</button>`).join("")}</div>
       <label class="toggle"><input type="checkbox" id="onlyGaps" ${onlyGaps ? "checked" : ""}/> Only show markets worth trading</label>
     </div>
     <div id="cards" class="grid"><div class="loading">Loading markets…</div></div>`;
 
   bindSearch();
   $("#toolbar").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-asset]");
+    const b = e.target.closest("[data-asset],[data-topic],[data-src]");
     if (!b) return;
-    store.set("asset", b.dataset.asset);
+    if (b.dataset.asset) store.set("asset", b.dataset.asset);
+    if (b.dataset.topic) (store.set("topic", b.dataset.topic), store.set("asset", "ALL"));
+    if (b.dataset.src) store.set("src", b.dataset.src);
     viewBoard();
   });
   $("#onlyGaps").addEventListener("change", (e) => {
@@ -153,11 +162,11 @@ async function viewBoard() {
   });
 
   try {
-    let rows = await api(`/api/board?domain=all&limit=200${onlyGaps ? "&gaps=1" : ""}`);
-    if (asset !== "ALL") rows = rows.filter((r) => r.inputs?.asset === asset);
+    let rows = await api(`/api/board?domain=${topic}&model=${src}&limit=200${onlyGaps ? "&gaps=1" : ""}`);
+    if (topic === "crypto" && asset !== "ALL") rows = rows.filter((r) => r.inputs?.asset === asset);
     $("#cards").innerHTML = rows.length
       ? rows.slice(0, 60).map(marketCard).join("")
-      : `<div class="empty" style="grid-column:1/-1">No ${asset === "ALL" ? "" : asset + " "}market is off by more than the trading cost right now. Untick the filter to see every priced market.</div>`;
+      : `<div class="empty" style="grid-column:1/-1">No market in this view is off by more than the trading cost right now. Untick the filter to see every priced market.</div>`;
   } catch (e) {
     $("#cards").innerHTML = errorBox(e);
   }
@@ -195,7 +204,9 @@ async function viewMarket(query, isFind) {
             ? "This market pays if the price touches the target at any moment before the deadline. We compute the chance of that touch from the current price and volatility, with extra weight on fast, violent moves."
             : "This market pays on where the price is at the deadline. We compute the chance of finishing on the right side from the current price and volatility, with extra weight on fast, violent moves."
         }</p>`
-      : `<p class="sub">We price crypto price markets with a model. For this market, run an AI read: it searches the news, checks the base rate and reads the rules before giving a probability.</p>`;
+      : m.model === "actuarial" && m.factors
+      ? waterfall(m)
+      : `<p class="sub">Run the AI panel below: it searches the news, checks the base rate and reads the rules before giving a probability.</p>`;
 
   view.innerHTML = `
     <section class="head">
@@ -216,16 +227,18 @@ async function viewMarket(query, isFind) {
         <div class="panel"><h3>Why we get this number</h3>${m.reason ? `<p class="reason">${esc(m.reason)}</p>` : ""}${why}</div>
         <div class="panel" id="aiPanel"></div>
         <div class="panel" id="tradesPanel"><h3>Recent trades</h3><div class="loading">Loading trades…</div></div>
-        <div class="panel"><h3>Fine print</h3><p class="sub">Rule wording that can change who gets paid. Quotes come straight from the market rules.</p>
+        <div class="panel"><h3>Fine print ${trapTag(m.trap)}</h3><p class="sub">Rule wording and book conditions that can change who gets paid or what you really pay. Quotes come straight from the market rules.</p>
+          ${m.traps?.length ? `<div class="flags">${m.traps.map((t) => `<div class="flag ${t.severity}"><b>${esc(t.title)}</b><p>${esc(t.plain)}</p>${t.quote ? `<q>${esc(t.quote)}</q>` : ""}</div>`).join("")}</div>` : ""}
           ${m.fine.flags.length ? `<div class="flags">${m.fine.flags.map((f) => `<div class="flag ${f.level}"><b>${esc(f.title)}</b><p>${esc(f.plain)}</p><q>${esc(f.quote)}</q></div>`).join("")}</div>` : `<p class="sub">Nothing unusual in the rules.</p>`}
           <details style="margin-top:14px"><summary class="sub">Read the full rules</summary><pre class="rules">${esc(m.description)}</pre>${m.resolutionSource ? `<p class="src">Resolution source: ${esc(m.resolutionSource)}</p>` : ""}</details>
         </div>
       </div>
       <div>
         <div class="panel" id="bookPanel"></div>
-        <div class="panel"><h3>How much to put in</h3><p class="sub">Quarter-Kelly: a conservative size that grows a bankroll when our odds are right, and caps any single bet at 10%.</p>
+        <div class="panel"><h3>How much to put in</h3><p class="sub">Quarter-Kelly: a conservative size that grows a bankroll when our odds are right, and caps any single bet at 10%. Holding several bets? Add this one to a slate.</p>
           <label class="field">Your bankroll (USD)<input id="bankroll" type="number" min="1" step="50" value="${bankroll}" inputmode="decimal"/></label>
           <div class="sizes" id="sizes"></div>
+          <button class="btn" id="slateBtn" style="margin-top:14px"></button> <a class="link" href="#/slate" style="margin-left:8px">Open slate →</a>
         </div>
         <div class="panel" id="holdersPanel"><h3>Largest holders</h3><div class="loading">Loading holders…</div></div>
         ${m.ladder?.length ? `<div class="panel"><h3>Ladder break in this event</h3><p class="sub">A harder outcome here is priced above an easier one.</p>${m.ladder.slice(0, 3).map(ladderTrade).join("")}<a class="link" href="#/ladders">All ladder breaks →</a></div>` : ""}
@@ -244,6 +257,9 @@ async function viewMarket(query, isFind) {
   };
   $("#bankroll").addEventListener("input", renderSizes);
   renderSizes();
+  const slateLabel = () => ($("#slateBtn").textContent = slateIds().includes(m.id) ? "✓ In your slate (remove)" : "+ Add to slate");
+  $("#slateBtn").addEventListener("click", () => (toggleSlate(m.id), slateLabel()));
+  slateLabel();
   renderAi(m, s);
   mountChart(m);
   mountBook(m);
@@ -255,22 +271,29 @@ function renderAi(m, s) {
   const el = $("#aiPanel");
   const r = m.ai;
   if (r) {
-    el.innerHTML = `<h3>AI read <span class="tag ink">${pct(r.probability)} YES · ${esc(r.confidence)} confidence</span></h3>
+    const pn = r.panel;
+    const qc = r.quoteCheck;
+    el.innerHTML = `<h3>AI panel <span class="tag ink">${pct(r.probability)} YES · ${esc(r.confidence)} confidence</span></h3>
       <div class="ai-out"><p class="reason">${esc(r.summary)}</p>
+        ${pn ? `<div class="roles">
+          <div class="role"><small>1 · Base-rate analyst</small><b>${esc(pn.baseRate.headline)}</b><p>${esc(pn.baseRate.analysis)}</p>${qc?.checks?.length ? `<ul class="quotes">${qc.checks.map((c) => `<li class="${c.verified ? "ok" : c.mode === "qualitative" ? "" : "bad"}">${c.verified ? "✓" : c.mode === "qualitative" ? "·" : "✕"} ${esc(c.quote)}</li>`).join("")}</ul>` : ""}</div>
+          <div class="role"><small>2 · Trap devil</small><b>${esc(pn.trapDevil.headline)} <span class="tag ${pn.trapDevil.risk === "high" ? "no" : pn.trapDevil.risk === "medium" ? "amber" : ""}">${esc(pn.trapDevil.risk)} risk</span></b><p>${esc(pn.trapDevil.analysis)}</p></div>
+          <div class="role"><small>3 · Chief forecaster</small><b>${pct(r.probability)} YES</b><p>${esc(pn.chief.thesis)}</p>${pn.chief.invalidation ? `<p class="sub"><b>Wrong if:</b> ${esc(pn.chief.invalidation)}</p>` : ""}</div>
+        </div>` : ""}
         ${r.forYes.length ? `<b>For YES</b><ul>${r.forYes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.forNo.length ? `<b>For NO</b><ul>${r.forNo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.ruleNotes.length ? `<b>Rules to watch</b><ul>${r.ruleNotes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.facts.length ? `<b>Facts used</b><ul>${r.facts.map((f) => `<li>${esc(f.claim)} ${f.source ? `<a class="src" href="${esc(f.source)}" target="_blank" rel="noopener">source ↗</a>` : ""}</li>`).join("")}</ul>` : ""}
-        <p class="sub">Read ${ago(r.at)} by ${esc(r.model)}. ${r.priceCheck.checked ? `${r.priceCheck.checked - r.priceCheck.mismatched} of ${r.priceCheck.checked} market prices it quoted match the live data.` : ""}</p>
+        <p class="sub">Read ${ago(r.at)} by ${esc(r.model)}. ${qc?.total ? `${qc.verified} of ${qc.total} figures the analyst quoted match the live market data (${qc.integrity}%).` : r.priceCheck.checked ? `${r.priceCheck.checked - r.priceCheck.mismatched} of ${r.priceCheck.checked} market prices it quoted match the live data.` : ""}</p>
       </div>`;
     return;
   }
   if (!s?.ai) {
-    el.innerHTML = `<h3>AI read</h3><p class="sub">A researched forecast for any market: news search, base rate and rule check, ending in one probability. Opens to holders first; details on the <a href="#/agents">$VERNIER page</a>.</p>`;
+    el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read the market in turn: a base-rate analyst, a trap devil for the fine print, and a chief forecaster who gives the final probability. Every figure they quote is checked against the live data. The two strongest gaps are read automatically each hour; details on the <a href="#/agents">$VERNIER page</a>.</p>`;
     return;
   }
-  el.innerHTML = `<h3>AI read</h3><p class="sub">Claude searches the news, checks how often things like this happen, reads the rules, then gives its own probability. Takes about a minute.</p>
-    <button class="btn dark" id="aiBtn">Run AI read</button> <span class="sub" id="aiMsg"></span>`;
+  el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read this market in turn: a base-rate analyst (news search, how often this happens), a trap devil (the fine print), and a chief forecaster who gives the final probability and what would prove it wrong. Takes about a minute.</p>
+    <button class="btn dark" id="aiBtn">Run the AI panel</button> <span class="sub" id="aiMsg"></span>`;
   $("#aiBtn").addEventListener("click", async () => {
     const btn = $("#aiBtn");
     btn.disabled = true;
@@ -285,6 +308,133 @@ function renderAi(m, s) {
     }
   });
 }
+
+function trapTag(t) {
+  if (!t || !t.count) return `<span class="tag">Trap score 0</span>`;
+  return `<span class="tag ${t.verdict === "high" ? "no" : t.verdict === "caution" ? "amber" : ""}" title="Each high trap adds 38, medium 22, low 10 (max 98)">Trap score ${t.score} · ${t.verdict === "high" ? "high dispute risk" : t.verdict === "caution" ? "read first" : "clean"}</span>`;
+}
+
+// Crowd price → four signals → our price, as a waterfall.
+function waterfall(m) {
+  let run = m.yes;
+  const span = Math.max(0.02, ...m.factors.map((f) => Math.abs(f.value)), Math.abs(m.fair - m.yes));
+  const bar = (v) => `<span class="wf-bar"><i class="${v >= 0 ? "up" : "down"}" style="${v >= 0 ? "left:50%" : `right:50%`};width:${(Math.abs(v) / span) * 50}%"></i></span>`;
+  const rows = m.factors.map((f) => {
+    run += f.value;
+    return `<div class="wf-row ${Math.abs(f.value) < 0.0005 ? "zero" : ""}"><span class="wf-l"><b>${esc(f.label)}</b><small>${esc(f.plain)}</small></span>${bar(f.value)}<span class="mono">${pts(f.value)}</span></div>`;
+  });
+  const verdict = { buy_yes: "YES looks cheap", buy_no: "NO looks cheap", spread_trap: "The buy/sell gap eats the edge", efficient: "Fairly priced" }[m.verdict] || "";
+  return `<div class="wf">
+    <div class="wf-row total"><span class="wf-l"><b>Market price</b><small>Last YES price on Polymarket</small></span><span></span><span class="mono">${pct(m.yes)}</span></div>
+    ${rows.join("")}
+    <div class="wf-row total"><span class="wf-l"><b>Vernier price</b><small>${esc(verdict)} · confidence ${pct(m.confidence, 0)} (deeper book and tighter spread score higher)</small></span><span></span><span class="mono">${pct(m.fair)}</span></div>
+  </div>
+  <p class="sub" style="margin-top:12px">Each signal is capped so no single one can move the price far. We only call a trade when the total move is at least 2.2 points and still worth more than 1¢ a share after paying half the buy/sell gap.</p>`;
+}
+
+/* ---------- slate (several positions sized together) ---------- */
+
+const slateIds = () => store.get("slate", []);
+function toggleSlate(id) {
+  const ids = slateIds();
+  store.set("slate", ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(-8));
+}
+
+async function viewSlate() {
+  setNav("slate");
+  const bankroll = store.get("bankroll", 1000);
+  const cap = store.get("slateCap", 55);
+  view.innerHTML = `
+    <section class="head"><p class="crumb">Slate</p>
+      <h1>${title("Several bets at once,", "sized so they can't sink you together.")}</h1>
+      <p class="lede">Each pick gets a quarter-Kelly size. Picks on the same topic tend to win or lose together, so each is shrunk by one over the square root of how many share that topic. Then the whole slate is scaled down if it passes your cap, and the rest stays in cash.</p>
+    </section>
+    <div class="toolbar">
+      <label class="field inline">Bankroll (USD)<input id="sBank" type="number" min="50" step="50" value="${bankroll}" inputmode="decimal"/></label>
+      <label class="field inline">Most of the bankroll in play (%)<input id="sCap" type="number" min="10" max="90" step="5" value="${cap}" inputmode="decimal"/></label>
+      <span class="spacer"></span>
+      <span class="sub" id="sSrc"></span>
+    </div>
+    <div id="slateOut"><div class="loading">Sizing the slate…</div></div>`;
+  const run = async () => {
+    const b = Math.max(50, Number($("#sBank").value) || 1000);
+    const c = Math.min(90, Math.max(10, Number($("#sCap").value) || 55));
+    store.set("bankroll", b);
+    store.set("slateCap", c);
+    const ids = slateIds();
+    $("#sSrc").innerHTML = ids.length ? `${ids.length} picks you added · <a class="link" href="#" id="sClear">clear</a>` : "Showing the 8 strongest live gaps, one per event. Add your own from any market page.";
+    $("#sClear")?.addEventListener("click", (e) => (e.preventDefault(), store.set("slate", []), run()));
+    try {
+      const d = await api(`/api/slate?bankroll=${b}&cap=${c / 100}${ids.length ? `&ids=${ids.join(",")}` : ""}`);
+      $("#slateOut").innerHTML = `
+        <div class="stats four">
+          <div class="stat"><b>${dollars(d.total)}</b><span>in play (${pct(d.totalPct)} of bankroll)</span></div>
+          <div class="stat"><b>${dollars(d.reserve)}</b><span>kept in cash</span></div>
+          <div class="stat"><b>+${dollars(d.expectedUsd)}</b><span>expected profit if our odds are right</span></div>
+          <div class="stat"><b>${d.legs.length}</b><span>picks${d.capped ? " · scaled down to your cap" : ""}</span></div>
+        </div>
+        ${d.legs.length ? `<div class="ytable slate">
+          <div class="yrow yh"><span>Market</span><span>Side</span><span>Entry</span><span>Win chance</span><span>Kelly ¼</span><span>Topic shrink</span><span>Final</span><span>Stake</span><span>Expected</span></div>
+          ${d.legs.map((l) => `<a class="yrow" href="#/m/${l.id}"><span class="ym"><b>${esc(l.question)}</b><small>${esc(l.domain?.label || "")} · ${MODEL_TAG[l.model] || ""}</small></span>
+            <span><span class="tag ${l.side === "YES" ? "yes" : "no"}">${l.side}</span></span><span class="mono">${cents(l.entry)}</span><span class="mono">${pct(l.winProb)}</span><span class="mono">${pct(l.rawPct, 2)}</span><span class="mono">×${l.haircut.toFixed(2)}</span><span class="mono">${pct(l.pct, 2)}</span><b class="mono">${dollars(l.usd)}</b><span class="mono up">+${dollars(l.expectedUsd)}</span></a>`).join("")}
+        </div>` : `<div class="empty">No picks with an edge right now.</div>`}`;
+    } catch (e) {
+      $("#slateOut").innerHTML = errorBox(e);
+    }
+  };
+  $("#sBank").addEventListener("change", run);
+  $("#sCap").addEventListener("change", run);
+  run();
+}
+
+/* ---------- outcome sums (NegRisk audit) ---------- */
+
+async function viewNegRisk() {
+  setNav("arb");
+  loading();
+  const mode = store.get("nrMode", "all");
+  const rows = await api(`/api/negrisk?mode=${mode}&limit=60`).catch((e) => ({ error: e }));
+  const label = { buy_set: ["Full set under $1", "yes"], mint_set: ["Bids add to more than $1", "yes"], overround: ["Adds to more than 100%", "amber"], underround: ["Adds to less than 100%", ""], open_overround: ["No room for new outcomes", "amber"], field_implied: ["Prices an unlisted outcome", ""], coherent: ["Adds up", ""] };
+  view.innerHTML = `
+    <section class="head"><p class="crumb">Outcome sums</p>
+      <h1>${title("Every multi-outcome event,", "checked against $1.")}</h1>
+      <p class="lede">Closed events list every possible result, so the prices must add to 100%. Open events can still add new names, so whatever is missing from 100% is the market's bet on someone not listed yet. Each card says what the gap means and what to do with it.</p>${arbTabs("negrisk")}
+      <div class="seg mini" style="margin-top:12px" id="nrSeg">${[["all", "All events"], ["closed", "Closed list"], ["open", "Open list"]].map(([id, l]) => `<button class="${id === mode ? "on" : ""}" data-m="${id}">${l}</button>`).join("")}</div>
+    </section>
+    ${rows.error ? errorBox(rows.error) : `<div class="grid">${rows.map((b) => {
+      const [t, c] = label[b.verdict] || label.coherent;
+      return `<div class="card">
+        <div class="card-top"><a href="${esc(b.url)}" target="_blank" rel="noopener" class="q" style="margin:0;text-decoration:none">${esc(b.eventTitle)} ↗</a><span class="tag ${c}">${t}</span></div>
+        <div class="pair"><div><small>Outcomes add to</small><b>${pct(b.sumMid)}</b></div><div><small>${b.open ? "Left for unlisted" : "Cost of a full set"}</small><b>${b.open ? pct(b.field) : cents(b.sumAsk)}</b></div></div>
+        <div class="action ${c === "yes" ? "yes" : "none"}">${esc(b.plain)}</div>
+        <div class="legs">${b.legs.slice(0, 6).map((l) => `<div class="leg"><span>${esc(l.label)}</span><span class="bar"><i style="width:${Math.min(100, l.yes * 100)}%"></i></span><span class="mono">${pct(l.yes, 0)}${!b.open && Math.abs(l.skew) >= 0.005 ? ` <small class="${l.skew > 0 ? "up" : "down"}">→ ${pct(l.fairShare, 0)}</small>` : ""}</span></div>`).join("")}${b.legs.length > 6 ? `<p class="sub">+ ${b.outcomes - 6} more outcomes</p>` : ""}</div>
+        <div class="meta"><span>Outcomes <b>${b.outcomes}</b></span><span>Sum of best bids <b>${cents(b.sumBid)}</b></span><span>24h volume <b>${usd(b.volume24h)}</b></span><span>${b.open ? "Open list" : "Closed list"}</span></div>
+      </div>`;
+    }).join("")}</div>`}`;
+  $("#nrSeg")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-m]");
+    if (b) (store.set("nrMode", b.dataset.m), viewNegRisk());
+  });
+}
+
+/* ---------- trap radar ---------- */
+
+async function viewTraps() {
+  setNav("fineprint");
+  loading();
+  const rows = await api("/api/traps?limit=60").catch((e) => ({ error: e }));
+  view.innerHTML = `
+    <section class="head"><p class="crumb">Trap radar</p>
+      <h1>${title("Busy markets ranked", "by how they can catch you out.")}</h1>
+      <p class="lede">Each market gets a trap score from 0 to 98: a high-risk trap adds 38, medium 22, low 10. Traps cover the rules (announcement vs release, judgement calls, clock cutoffs, single-exchange candles, first print only) and the book (wide spread, thin depth, headline churn, long lock-up).</p>${fineTabs("traps")}
+    </section>
+    ${rows.error ? errorBox(rows.error) : `<div class="list">${rows.map((r) => `<div class="card">
+      <div class="card-top"><a class="q" style="margin:0;text-decoration:none" href="#/m/${r.id}">${esc(r.question)}</a>${trapTag(r.trap)}</div>
+      <div class="flags">${r.traps.map((t) => `<div class="flag ${t.severity}"><b>${esc(t.title)}</b><p>${esc(t.plain)}</p>${t.quote ? `<q>${esc(t.quote)}</q>` : ""}</div>`).join("")}</div>
+      <div class="meta" style="margin-top:10px"><span>YES <b>${pct(r.yes)}</b></span><span>Vernier <b>${pct(r.fair)}</b></span><span>24h volume <b>${usd(r.volume24h)}</b></span><span>Depth <b>${usd(r.liquidity)}</b></span><span>Closes in <b>${timeLeft(r.daysLeft)}</b></span></div>
+    </div>`).join("")}</div>`}`;
+}
+const fineTabs = (on) => `<div class="seg" style="margin-top:22px"><a href="#/fineprint" class="${on === "rules" ? "on" : ""}">Rule alerts</a><a href="#/traps" class="${on === "traps" ? "on" : ""}">Trap radar</a></div>`;
 
 /* ---------- ladders ---------- */
 
@@ -346,7 +496,7 @@ async function viewFine() {
   view.innerHTML = `
     <section class="head"><p class="crumb">Fine print</p>
       <h1>${title("The headline is not the rule.", "The rules decide who gets paid.")}</h1>
-      <p class="lede">Busy markets whose wording or oracle status can surprise traders: announcements that may or may not count, first-release numbers, disputed results and late clarifications. Red means read the rules before trading.</p>
+      <p class="lede">Busy markets whose wording or oracle status can surprise traders: announcements that may or may not count, first-release numbers, disputed results and late clarifications. Red means read the rules before trading.</p>${fineTabs("rules")}
     </section>
     ${rows.error ? errorBox(rows.error) : `<div class="list">${rows.slice(0, 50).map((f) => `<div class="card">
       <div class="card-top"><a class="q" style="margin:0;text-decoration:none" href="#/m/${f.id}">${esc(f.question)}</a><span class="tag ${f.level === "high" ? "no" : f.level === "medium" ? "amber" : ""}">${f.level === "high" ? "Read before trading" : f.level === "medium" ? "Worth a look" : "Minor"}</span></div>
@@ -459,13 +609,29 @@ async function viewAgents() {
             <dt><code>list_ladder_breaks</code></dt><dd>locked-profit pairs</dd>
             <dt><code>list_book_sums</code></dt><dd>baskets off $1</dd>
             <dt><code>list_fine_print</code></dt><dd>rule and oracle flags</dd>
-            <dt><code>ai_read</code></dt><dd>researched AI forecast</dd>
+            <dt><code>ai_read</code></dt><dd>three-role AI panel</dd>
+            <dt><code>list_outcome_sums</code></dt><dd>multi-outcome events vs $1</dd>
+            <dt><code>list_traps</code></dt><dd>trap score 0–98</dd>
+            <dt><code>kelly_slate</code></dt><dd>several bets sized together</dd>
             <dt><code>list_yield</code></dt><dd>near-certain outcomes, per year</dd>
             <dt><code>list_flow</code></dt><dd>large trades and movers</dd>
             <dt><code>fill_cost</code></dt><dd>live book walk for a size</dd>
             <dt><code>track_record</code></dt><dd>Brier vs market</dd>
             <dt><code>get_seal</code></dt><dd>hourly root + proofs</dd>
           </dl>
+        </div>
+        <div class="panel"><h3>Command line</h3><p class="sub">The same reads in a terminal, plus one command that adds Vernier to Claude Code, Claude Desktop and Cursor (your old config is backed up first).</p>
+<pre class="code">curl -fsSL ${origin}/vernier.js -o vernier.js
+VERNIER_URL=${origin} node vernier.js init
+VERNIER_URL=${origin} node vernier.js scan "fed rate cut december"
+VERNIER_URL=${origin} node vernier.js slate --bankroll 500</pre>
+          <dl class="kv" style="margin-top:12px">
+            <dt><code>scan</code></dt><dd>one market, with each signal</dd>
+            <dt><code>gaps</code> · <code>arb</code> · <code>traps</code> · <code>yield</code></dt><dd>the boards</dd>
+            <dt><code>slate</code></dt><dd>several bets sized together</dd>
+            <dt><code>mcp</code></dt><dd>stdio bridge for any MCP client</dd>
+          </dl>
+          <p class="sub" style="margin-top:12px">Agents can also read <a class="link" href="/skill.md">skill.md</a> and <a class="link" href="/llms.txt">llms.txt</a>.</p>
         </div>
         <div class="panel"><h3>JSON API</h3><p class="sub">Same data, plain HTTP GET.</p>
 <pre class="code">curl ${origin}/api/board?gaps=1
@@ -475,6 +641,9 @@ curl ${origin}/api/flow?min=5000
 curl "${origin}/api/book?id=MARKET_ID"
 curl ${origin}/api/ladders
 curl ${origin}/api/books
+curl ${origin}/api/negrisk
+curl ${origin}/api/traps
+curl "${origin}/api/slate?bankroll=1000"
 curl ${origin}/api/fineprint
 curl ${origin}/api/record
 curl ${origin}/api/seals</pre></div>
@@ -484,6 +653,11 @@ curl ${origin}/api/seals</pre></div>
           <div class="tiers" id="tiers"></div>
           <form id="walletForm" style="margin-top:16px"><label class="field">Your Robinhood Chain address<input id="wallet" placeholder="0x…" value="${esc(wallet)}" autocomplete="off" spellcheck="false"/></label><button class="btn dark">Check my tier</button></form>
           <p id="tierOut" class="sub" style="margin-top:10px"></p>
+        </div>
+        <div class="panel" id="burnPanel"><h3>Burn pass</h3><p class="sub">Burn <b id="burnMin">100,000</b> $VERNIER to the dead address and paste the transaction here. The wallet that burned gets the top tier for 7 days; burning again adds 7 more. We read the transaction on Robinhood Chain, nothing to sign here.</p>
+          <form id="burnForm"><label class="field">Burn transaction hash<input id="burnTx" placeholder="0x…" autocomplete="off" spellcheck="false"/></label><button class="btn dark">Claim pass</button></form>
+          <p id="burnOut" class="sub" style="margin-top:10px"></p>
+          <div id="burnList"></div>
         </div>
         <div class="panel"><h3>Token</h3><dl class="kv"><dt>Chain</dt><dd>Robinhood Chain (4663)</dd><dt>Contract</dt><dd>${s?.token ? `<span style="word-break:break-all">${esc(s.token.ca)}</span>` : "announced on X"}</dd><dt>AI reads</dt><dd>${s?.ai ? "live" : "opening soon"}</dd></dl></div>
       </div>
@@ -498,7 +672,7 @@ curl ${origin}/api/seals</pre></div>
     try {
       const t = await api(`/api/tier?wallet=${encodeURIComponent(addr)}`);
       showTier(t);
-      $("#tierOut").textContent = t.wallet ? `${t.name}: ${Number(t.balance).toLocaleString()} $VERNIER · ${t.aiPerDay} AI reads per day.` : addr ? "That is not a valid 0x address." : "";
+      $("#tierOut").textContent = t.wallet ? `${t.name}: ${Number(t.balance).toLocaleString()} $VERNIER · ${t.aiPerDay} AI reads per day.${t.pass ? ` Burn pass active until ${new Date(t.pass.expires).toLocaleString()}.` : ""}` : addr ? "That is not a valid 0x address." : "";
     } catch (e) {
       $("#tierOut").textContent = e.message;
     }
@@ -510,6 +684,27 @@ curl ${origin}/api/seals</pre></div>
     check(a);
   });
   check(wallet);
+  const loadBurns = async () => {
+    try {
+      const b = await api("/api/burns");
+      $("#burnMin").textContent = b.min.toLocaleString("en-US");
+      $("#burnList").innerHTML = b.recent.length ? `<dl class="kv" style="margin-top:14px">${b.recent.slice(0, 6).map((x) => `<dt class="mono">${x.burner.slice(0, 6)}…${x.burner.slice(-4)}</dt><dd>${Math.round(x.amount).toLocaleString("en-US")} burned · ${ago(x.at)}</dd>`).join("")}</dl>` : "";
+    } catch {}
+  };
+  $("#burnForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#burnOut").textContent = "Reading the transaction…";
+    try {
+      const r = await api("/api/burns", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tx: $("#burnTx").value.trim() }) });
+      $("#burnOut").textContent = `Pass active for ${r.burner.slice(0, 6)}…${r.burner.slice(-4)} until ${new Date(r.expires).toLocaleString()}.`;
+      store.set("wallet", r.burner);
+      check(r.burner);
+      loadBurns();
+    } catch (err) {
+      $("#burnOut").textContent = err.message;
+    }
+  });
+  loadBurns();
 }
 
 /* ---------- watchlist (per browser) ---------- */
@@ -893,7 +1088,7 @@ async function viewWatch() {
   }
 }
 
-const arbTabs = (on) => `<div class="seg" style="margin-top:22px"><a href="#/ladders" class="${on === "ladders" ? "on" : ""}">Ladder breaks</a><a href="#/baskets" class="${on === "baskets" ? "on" : ""}">Baskets</a></div>`;
+const arbTabs = (on) => `<div class="seg" style="margin-top:22px"><a href="#/ladders" class="${on === "ladders" ? "on" : ""}">Ladder breaks</a><a href="#/baskets" class="${on === "baskets" ? "on" : ""}">Baskets</a><a href="#/negrisk" class="${on === "negrisk" ? "on" : ""}">Outcome sums</a></div>`;
 
 /* ---------- landing ---------- */
 
@@ -1064,6 +1259,9 @@ async function route() {
     if (page === "ladders") return await viewLadders();
     if (page === "baskets") return await viewBaskets();
     if (page === "fineprint") return await viewFine();
+    if (page === "traps") return await viewTraps();
+    if (page === "negrisk") return await viewNegRisk();
+    if (page === "slate") return await viewSlate();
     if (page === "record") return await viewRecord();
     if (page === "agents") return await viewAgents();
     return await viewBoard();

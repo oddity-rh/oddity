@@ -3,10 +3,11 @@ import { fetchUniverse, fetchEventBySlug, parseQuery, DOMAIN_LIST } from "./poly
 import { modelCryptoMarket, parseCryptoQuestion } from "./models/crypto.js";
 import { findLadderBreaks, bookSums, finePrint, edgeAgainstBook, kellyStake } from "./models/structure.js";
 import { noteForecast, sealHour } from "./ledger.js";
+import { calibrate, primaryMarket, traps, trapScore, negRiskAudit, rankNegRisk, kellySlate } from "./models/actuarial.js";
 
 const MIN_EDGE = 0.02; // 2¢ per share after paying the spread
 const MIN_DEPTH = 500; // USD of resting orders before we call a gap tradeable
-const state = { events: [], byMarket: new Map(), board: [], ladders: [], books: [], fine: [], scannedAt: 0, scanMs: 0, error: null };
+const state = { events: [], byMarket: new Map(), board: [], ladders: [], books: [], fine: [], traps: [], negrisk: [], scannedAt: 0, scanMs: 0, error: null };
 const aiReads = new Map(); // marketId -> read
 
 export function getState() {
@@ -39,7 +40,11 @@ async function pool(items, n, fn) {
 
 export function priceRow(m, priced) {
   const fair = priced?.fair ?? null;
-  const e = fair != null ? edgeAgainstBook(fair, m) : null;
+  let e = fair != null ? edgeAgainstBook(fair, m) : null;
+  const cal = priced?.cal || null;
+  // Actuarial rows size the trade from the calibrated price: half the spread paid, quarter-Kelly.
+  if (cal) e = cal.verdict === "buy_yes" || cal.verdict === "buy_no" ? { side: cal.kelly.side, price: cal.kelly.entry, edge: cal.kelly.netEdge, winProb: cal.kelly.winProb } : { side: null, price: null, edge: cal.kelly.netEdge, winProb: null };
+  const tl = traps(m);
   return {
     id: m.id,
     conditionId: m.conditionId,
@@ -68,6 +73,12 @@ export function priceRow(m, priced) {
     winProb: e?.winProb ?? null,
     kelly: e?.side ? kellyStake({ winProb: e.winProb, price: e.price }) : null,
     fine: finePrint(m),
+    traps: tl,
+    trap: trapScore(tl),
+    verdict: cal?.verdict || (fair == null ? null : e?.side && e.edge >= MIN_EDGE ? (e.side === "YES" ? "buy_yes" : "buy_no") : "efficient"),
+    confidence: cal?.confidence ?? null,
+    factors: cal?.factors || null,
+    sibling: cal?.sibling || null,
   };
 }
 
@@ -88,6 +99,20 @@ export async function scan() {
       rows.push(row);
       noteForecast(m, priced[i].fair, "price-path");
     });
+    // Every other event: one primary market, priced by the four-signal calibrator.
+    const priceModeled = new Set(rows.map((r) => r.id));
+    const trapRows = [];
+    for (const ev of events) {
+      const m = primaryMarket(ev);
+      if (!m || priceModeled.has(m.id) || aiReads.has(m.id)) continue;
+      if (m.liquidity < 500 && m.volume24h < 1000) continue;
+      if (m.daysLeft != null && m.daysLeft < 0.25) continue; // effectively decided; the signals mean nothing here
+      const cal = calibrate(m, ev);
+      const row = priceRow(m, { fair: cal.fair, model: "actuarial", cal, reason: "Crowd price adjusted by four order-book signals." });
+      rows.push(row);
+      trapRows.push(row);
+      noteForecast(m, cal.fair, "actuarial");
+    }
     for (const [id, read] of aiReads) {
       const m = byMarket.get(id);
       if (m && Date.now() - read.at < 24 * 3_600_000) {
@@ -98,7 +123,9 @@ export async function scan() {
 
     state.events = events;
     state.byMarket = byMarket;
-    state.board = rows.sort((a, b) => (b.edge ?? -1) - (a.edge ?? -1));
+    state.board = rows.sort((a, b) => Number(isGap(b)) - Number(isGap(a)) || (b.edge ?? -1) - (a.edge ?? -1));
+    state.traps = trapRows.filter((r) => r.trap.count).sort((a, b) => b.trap.score - a.trap.score || b.volume24h - a.volume24h).slice(0, 80);
+    state.negrisk = rankNegRisk(events.map(negRiskAudit).filter((x) => x && (x.volume24h >= 1000 || x.liquidity >= 1500))).slice(0, 80);
     state.ladders = events.flatMap(findLadderBreaks);
     state.books = events.map(bookSums).filter(Boolean).sort((a, b) => Math.abs(b.sumMid - 1) - Math.abs(a.sumMid - 1));
     state.fine = [...byMarket.values()]
@@ -119,7 +146,8 @@ export async function scan() {
   return state;
 }
 
-const isGap = (r) => r.edge >= MIN_EDGE && r.liquidity >= MIN_DEPTH;
+const isGap = (r) =>
+  r.model === "actuarial" ? (r.verdict === "buy_yes" || r.verdict === "buy_no") && r.liquidity >= MIN_DEPTH : r.edge >= MIN_EDGE && r.liquidity >= MIN_DEPTH;
 
 export function summary() {
   const gaps = state.board.filter(isGap);
@@ -130,6 +158,11 @@ export function summary() {
     markets: state.byMarket.size,
     modeled: state.board.length,
     gaps: gaps.length,
+    priceModeled: state.board.filter((r) => r.model === "price-path").length,
+    calibrated: state.board.filter((r) => r.model === "actuarial").length,
+    aiRead: state.board.filter((r) => r.model === "ai-read").length,
+    traps: state.traps.filter((t) => t.trap.verdict === "high").length,
+    negriskArbs: state.negrisk.filter((x) => x.verdict === "buy_set" || x.verdict === "mint_set").length,
     ladderBreaks: state.ladders.length,
     bookArbs: state.books.filter((b) => b.verdict === "buy_all" || b.verdict === "sell_all").length,
     fineFlags: state.fine.filter((f) => f.level === "high").length,
@@ -139,8 +172,10 @@ export function summary() {
   };
 }
 
-export function board({ domain = "all", onlyGaps = false, limit = 60 } = {}) {
+export function board({ domain = "all", onlyGaps = false, limit = 60, model = "all" } = {}) {
   let rows = state.board;
+  if (model === "price") rows = rows.filter((r) => r.model !== "actuarial");
+  else if (model === "actuarial") rows = rows.filter((r) => r.model === "actuarial");
   if (domain !== "all") rows = rows.filter((r) => r.domain?.id === domain);
   if (onlyGaps) rows = rows.filter(isGap);
   return rows.slice(0, limit);
@@ -177,7 +212,11 @@ export async function marketView(m, ev) {
   const existing = state.board.find((r) => r.id === m.id);
   let row = existing;
   if (!row) {
-    const priced = parseCryptoQuestion(m.question) ? await modelCryptoMarket(m).catch(() => null) : null;
+    let priced = parseCryptoQuestion(m.question) ? await modelCryptoMarket(m).catch(() => null) : null;
+    if (!priced) {
+      const cal = calibrate(m, ev || state.events.find((e) => e.id === m.eventId));
+      priced = { fair: cal.fair, model: "actuarial", cal, reason: "Crowd price adjusted by four order-book signals." };
+    }
     row = priceRow(m, priced);
   }
   const event = ev || state.events.find((e) => e.id === m.eventId);
@@ -292,4 +331,36 @@ export async function watch(ids) {
     else out.push({ id: String(id), live: false });
   }
   return out;
+}
+
+/* ---------- Risk and sizing: trap radar, NegRisk audit, Kelly slate ---------- */
+
+export function trapRadar({ domain = "all", limit = 40 } = {}) {
+  let r = state.traps;
+  if (domain !== "all") r = r.filter((x) => x.domain?.id === domain);
+  return r.slice(0, limit);
+}
+
+export function negRisk({ mode = "all", limit = 40 } = {}) {
+  let r = state.negrisk;
+  if (mode === "closed") r = r.filter((x) => !x.open);
+  if (mode === "open") r = r.filter((x) => x.open);
+  return r.slice(0, limit);
+}
+
+// Ids given: build from those. None given: take the best live gaps, one per event.
+export function slate({ ids = [], bankroll = 1000, cap = 0.55 } = {}) {
+  let picks;
+  if (ids.length) picks = ids.map((id) => state.board.find((r) => r.id === id)).filter(Boolean);
+  else {
+    const seen = new Set();
+    picks = [];
+    for (const r of state.board.filter(isGap)) {
+      if (seen.has(r.eventId)) continue;
+      seen.add(r.eventId);
+      picks.push(r);
+      if (picks.length === 8) break;
+    }
+  }
+  return kellySlate(picks, { bankroll, cap });
 }

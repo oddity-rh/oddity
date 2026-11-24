@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import * as engine from "./engine.js";
 import * as ledger from "./ledger.js";
 import { aiEnabled, aiRead } from "./ai.js";
-import { tierOf, takeQuota, refundQuota, token, TIERS } from "./tier.js";
+import { tierOf, takeQuota, refundQuota, token, TIERS, claimBurn, recentBurns, BURN_MIN, BURN_DAYS } from "./tier.js";
 import { handleMcp } from "./mcp.js";
 import * as flow from "./flow.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(here, "../web");
-const VENDOR = { "/vendor/ethers.js": path.resolve(here, "../node_modules/ethers/dist/ethers.umd.min.js") };
+const VENDOR = { "/vendor/ethers.js": path.resolve(here, "../node_modules/ethers/dist/ethers.umd.min.js"), "/vernier.js": path.resolve(here, "../bin/vernier.js") };
 const PORT = Number(process.env.PORT || 3630);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json" };
 
@@ -52,7 +52,7 @@ export async function runAiRead(id, wallet, ip) {
   if (!pendingAi.has(m.id)) {
     pendingAi.set(
       m.id,
-      aiRead(m)
+      aiRead({ ...m, ...(engine.getState().board.find((r) => r.id === m.id) || {}), description: m.description })
         .then((read) => (engine.setAiRead(m.id, read), read))
         .finally(() => pendingAi.delete(m.id))
     );
@@ -70,7 +70,7 @@ async function api(req, res, url) {
   const p = url.pathname;
   const qs = url.searchParams;
   if (p === "/api/summary") return send(res, 200, { ...engine.summary(), ai: aiEnabled(), token: token(), ledger: ledger.stats(), error: engine.getState().error });
-  if (p === "/api/board") return send(res, 200, engine.board({ domain: qs.get("domain") || "all", onlyGaps: qs.get("gaps") === "1", limit: Math.min(200, Number(qs.get("limit") || 80)) }));
+  if (p === "/api/board") return send(res, 200, engine.board({ domain: qs.get("domain") || "all", model: qs.get("model") || "all", onlyGaps: qs.get("gaps") === "1", limit: Math.min(200, Number(qs.get("limit") || 80)) }));
   if (p === "/api/market") {
     const v = await engine.lookup(qs.get("q") || qs.get("id") || "");
     return v ? send(res, 200, v) : send(res, 404, { error: "No live market matched. Paste a polymarket.com/event/… link or a few words from the question." });
@@ -96,6 +96,18 @@ async function api(req, res, url) {
       return send(res, 502, { error: "Polymarket did not answer in time. Try again in a moment." });
     }
   }
+  if (p === "/api/traps") return send(res, 200, engine.trapRadar({ domain: qs.get("domain") || "all", limit: Math.min(80, Number(qs.get("limit") || 40)) }));
+  if (p === "/api/negrisk") return send(res, 200, engine.negRisk({ mode: qs.get("mode") || "all", limit: Math.min(80, Number(qs.get("limit") || 40)) }));
+  if (p === "/api/slate") return send(res, 200, engine.slate({ ids: String(qs.get("ids") || "").split(",").filter(Boolean).slice(0, 8), bankroll: Number(qs.get("bankroll") || 1000), cap: Number(qs.get("cap") || 0.55) }));
+  if (p === "/api/burns" && req.method === "POST") {
+    const body = await readBody(req);
+    try {
+      return send(res, 200, await claimBurn(String(body.tx || "").trim()));
+    } catch (e) {
+      return send(res, e.status || 502, { error: e.status ? e.message : "Robinhood Chain did not answer. Try again in a moment." });
+    }
+  }
+  if (p === "/api/burns") return send(res, 200, { min: BURN_MIN, days: BURN_DAYS, recent: recentBurns() });
   if (p === "/api/yield") return send(res, 200, engine.yields({ minPrice: 0.9 }).slice(0, 300));
   if (p === "/api/watch") return send(res, 200, await engine.watch(String(qs.get("ids") || "").split(",").filter(Boolean)));
   if (p === "/api/ladders") return send(res, 200, engine.getState().ladders.slice(0, 100));
@@ -147,8 +159,29 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Each hour the panel reads the two strongest gaps that have no fresh AI read yet.
+let lastAutoHour = 0;
+async function autoPanel() {
+  const hour = Math.floor(Date.now() / 3_600_000);
+  if (!aiEnabled() || hour === lastAutoHour) return;
+  lastAutoHour = hour;
+  const st = engine.getState();
+  const picks = engine.board({ onlyGaps: true, limit: 40 }).filter((r) => r.model !== "ai-read" && !engine.getAiRead(r.id)).slice(0, 2);
+  for (const r of picks) {
+    const m = st.byMarket.get(r.id);
+    if (!m) continue;
+    try {
+      engine.setAiRead(m.id, await aiRead({ ...m, ...r, description: m.description }));
+      console.log("[panel] read", r.question.slice(0, 60));
+    } catch (e) {
+      console.warn("[panel]", e.message);
+    }
+  }
+}
+
 async function loop() {
   await engine.scan();
+  autoPanel().catch(() => {});
   const s = engine.summary();
   console.log(`[scan] ${s.markets} markets, ${s.modeled} modeled, ${s.gaps} gaps, ${s.ladderBreaks} ladder breaks in ${s.scanMs}ms`);
 }

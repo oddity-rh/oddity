@@ -6,7 +6,7 @@ import * as flow from "./flow.js";
 const TOOLS = [
   {
     name: "read_market",
-    description: "Price one Polymarket market: crowd price, Vernier fair probability (when modeled), executable edge after the spread, quarter-Kelly stake, and fine-print flags. Accepts a polymarket.com/event URL, a slug, a market id, or words from the question.",
+    description: "Price one Polymarket market: crowd price, Vernier fair probability (price-path model for crypto prices, four order-book signals with a per-signal breakdown for everything else), executable edge after the spread, quarter-Kelly stake, and fine-print flags. Accepts a polymarket.com/event URL, a slug, a market id, or words from the question.",
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   },
   {
@@ -31,7 +31,7 @@ const TOOLS = [
   },
   {
     name: "ai_read",
-    description: "Run a researched AI forecast (web search, base rate, fine print) on a live market id. Rate limited per caller.",
+    description: "Run the three-role AI panel (base-rate analyst with web search, trap devil on the fine print, chief forecaster) on a live market id. Quoted figures are checked against live data. Rate limited per caller.",
     inputSchema: { type: "object", properties: { marketId: { type: "string" }, wallet: { type: "string", description: "Optional Robinhood Chain address holding $VERNIER for a higher daily limit" } }, required: ["marketId"] },
   },
   {
@@ -58,6 +58,21 @@ const TOOLS = [
     name: "fill_cost",
     description: "Walk the live order book for one market: average price, shares and price impact for buying a USD amount of YES or NO, and the edge left against Vernier's probability.",
     inputSchema: { type: "object", properties: { marketId: { type: "string" }, side: { type: "string", enum: ["YES", "NO"] }, usd: { type: "number" } }, required: ["marketId", "side", "usd"] },
+  },
+  {
+    name: "list_outcome_sums",
+    description: "Multi-outcome (NegRisk) events checked against $1: full sets under $1, best bids over $1 (mint and sell), closed lists adding to more or less than 100%, and the probability an open list leaves for unlisted outcomes. Each row has a plain-English action.",
+    inputSchema: { type: "object", properties: { mode: { type: "string", enum: ["all", "closed", "open"] }, limit: { type: "number" } } },
+  },
+  {
+    name: "list_traps",
+    description: "Trap radar: busy markets ranked by a 0–98 trap score (rule wording, clock cutoffs, single-venue candles, first print only, wide spread, thin book, headline churn, long lock-up), with quotes from the rules.",
+    inputSchema: { type: "object", properties: { domain: { type: "string" }, limit: { type: "number" } } },
+  },
+  {
+    name: "kelly_slate",
+    description: "Size up to 8 positions together: quarter-Kelly each, shrunk by 1/sqrt(k) for k picks on the same topic, then scaled to a total cap (default 55%). Omit marketIds to use the strongest live gaps, one per event.",
+    inputSchema: { type: "object", properties: { marketIds: { type: "array", items: { type: "string" } }, bankroll: { type: "number" }, cap: { type: "number", description: "0.1–0.9" } } },
   },
 ];
 
@@ -109,6 +124,12 @@ async function callTool(name, a, ctx) {
       const win = row?.fair == null ? null : side === "YES" ? row.fair : 1 - row.fair;
       return { marketId: m.id, question: m.question, side, requestedUsd: want, filledUsd: spent, shares, avgPrice: avg, bestPrice: levels[0]?.price ?? null, priceImpact: avg != null && levels[0] ? avg - levels[0].price : null, vernierProbability: win, edgeAfterImpact: win != null && avg != null ? win - avg : null };
     }
+    case "list_outcome_sums":
+      return engine.negRisk({ mode: a.mode || "all", limit: lim(a.limit, 15) });
+    case "list_traps":
+      return engine.trapRadar({ domain: a.domain || "all", limit: lim(a.limit, 15) });
+    case "kelly_slate":
+      return engine.slate({ ids: (a.marketIds || []).map(String).slice(0, 8), bankroll: Number(a.bankroll) || 1000, cap: Number(a.cap) || 0.55 });
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
   }

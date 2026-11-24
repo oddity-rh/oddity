@@ -1,7 +1,7 @@
 // $VERNIER holder tiers: read-only balance lookup, no wallet connection.
 import fs from "node:fs";
 import path from "node:path";
-import { JsonRpcProvider, Contract, isAddress, formatUnits } from "ethers";
+import { JsonRpcProvider, Contract, isAddress, formatUnits, id as topicId, getAddress } from "ethers";
 
 const TOKEN_FILE = path.resolve(process.env.Vernier_DATA || "data", "token.json");
 export const TIERS = [
@@ -21,6 +21,61 @@ export function token() {
 
 let provider = null;
 const balCache = new Map();
+const rpc = () => (provider ||= new JsonRpcProvider(process.env.RH_RPC_URL || "https://rpc.mainnet.chain.robinhood.com", Number(process.env.CHAIN_ID || 4663), { staticNetwork: true }));
+
+/* Burn pass: burn BURN_MIN $VERNIER to the dead address, paste the tx, get the top tier for 7 days. */
+export const BURN_MIN = Number(process.env.BURN_MIN || 100_000);
+export const BURN_DAYS = 7;
+const BURN_FILE = path.resolve(process.env.Vernier_DATA || "data", "burns.json");
+const DEAD = ["0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000000"];
+const TRANSFER = topicId("Transfer(address,address,uint256)");
+function loadBurns() {
+  try {
+    return JSON.parse(fs.readFileSync(BURN_FILE, "utf8"));
+  } catch {
+    return [];
+  }
+}
+function saveBurns(b) {
+  fs.mkdirSync(path.dirname(BURN_FILE), { recursive: true });
+  fs.writeFileSync(BURN_FILE, JSON.stringify(b, null, 1));
+}
+export function activePass(wallet) {
+  if (!isAddress(wallet || "")) return null;
+  const w = wallet.toLowerCase();
+  return loadBurns().filter((b) => b.burner === w && b.expires > Date.now()).sort((a, b) => b.expires - a.expires)[0] || null;
+}
+export function recentBurns(limit = 20) {
+  return loadBurns().sort((a, b) => b.at - a.at).slice(0, limit);
+}
+export async function claimBurn(txHash) {
+  const t = token();
+  if (!t) throw Object.assign(new Error("$VERNIER is not live yet, so there is nothing to burn."), { status: 409 });
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash || "")) throw Object.assign(new Error("Paste a full transaction hash (0x + 64 characters)."), { status: 400 });
+  const burns = loadBurns();
+  const tx = txHash.toLowerCase();
+  if (burns.some((b) => b.tx === tx)) throw Object.assign(new Error("This burn was already used for a pass."), { status: 409 });
+  const r = await rpc().getTransactionReceipt(tx);
+  if (!r || r.status !== 1) throw Object.assign(new Error("Transaction not found or it failed on Robinhood Chain."), { status: 404 });
+  let burner = null;
+  let amount = 0;
+  for (const log of r.logs) {
+    if (log.address.toLowerCase() !== t.ca.toLowerCase() || log.topics[0] !== TRANSFER || log.topics.length < 3) continue;
+    const to = "0x" + log.topics[2].slice(26);
+    if (!DEAD.includes(to.toLowerCase())) continue;
+    burner = getAddress("0x" + log.topics[1].slice(26)).toLowerCase();
+    amount += Number(formatUnits(BigInt(log.data), t.decimals));
+  }
+  if (!burner) throw Object.assign(new Error("No $VERNIER transfer to the dead address in this transaction."), { status: 422 });
+  if (amount < BURN_MIN) throw Object.assign(new Error(`Burned ${Math.round(amount).toLocaleString("en-US")}; a pass needs ${BURN_MIN.toLocaleString("en-US")}.`), { status: 422 });
+  const block = await rpc().getBlock(r.blockNumber);
+  const start = Math.max(Date.now(), (activePass(burner)?.expires || 0));
+  const rec = { tx, burner, amount, at: (block?.timestamp || Date.now() / 1000) * 1000, expires: start + BURN_DAYS * 86_400_000 };
+  burns.push(rec);
+  saveBurns(burns);
+  balCache.clear();
+  return rec;
+}
 
 export async function tierOf(wallet) {
   const t = token();
@@ -30,13 +85,14 @@ export async function tierOf(wallet) {
   let balance;
   if (hit && hit.until > Date.now()) balance = hit.balance;
   else {
-    provider ||= new JsonRpcProvider(process.env.RH_RPC_URL || "https://rpc.mainnet.chain.robinhood.com", Number(process.env.CHAIN_ID || 4663), { staticNetwork: true });
-    const c = new Contract(t.ca, ["function balanceOf(address) view returns (uint256)"], provider);
+    const c = new Contract(t.ca, ["function balanceOf(address) view returns (uint256)"], rpc());
     balance = Number(formatUnits(await c.balanceOf(wallet), t.decimals));
     balCache.set(key, { balance, until: Date.now() + 5 * 60_000 });
   }
-  const tier = [...TIERS].reverse().find((x) => balance >= x.min) || TIERS[0];
-  return { ...tier, balance, wallet };
+  let tier = [...TIERS].reverse().find((x) => balance >= x.min) || TIERS[0];
+  const pass = activePass(wallet);
+  if (pass) tier = TIERS[TIERS.length - 1];
+  return { ...tier, balance, wallet, pass };
 }
 
 // Per-day quota keyed by wallet or IP.
