@@ -162,6 +162,8 @@ export function summary() {
     calibrated: state.board.filter((r) => r.model === "actuarial").length,
     aiRead: state.board.filter((r) => r.model === "ai-read").length,
     traps: state.traps.filter((t) => t.trap.verdict === "high").length,
+    lpRewards: [...state.byMarket.values()].filter((m) => m.acceptingOrders && m.rewardsDaily > 0).length,
+    settling: settling().length,
     negriskArbs: state.negrisk.filter((x) => x.verdict === "buy_set" || x.verdict === "mint_set").length,
     ladderBreaks: state.ladders.length,
     bookArbs: state.books.filter((b) => b.verdict === "buy_all" || b.verdict === "sell_all").length,
@@ -232,6 +234,8 @@ export async function marketView(m, ev) {
 
 /* ---------- yield, movers, flow, watchlist ---------- */
 
+const HOLD_APR = 0.04; // Polymarket's holding reward on eligible markets (variable, set by Polymarket)
+
 // Near-certain outcomes bought to hold until resolution ("bonding").
 export function yields({ minPrice = 0.9 } = {}) {
   const out = [];
@@ -260,7 +264,8 @@ export function yields({ minPrice = 0.9 } = {}) {
         outcome: o.side === "YES" ? m.outcomes?.[0] || "Yes" : m.outcomes?.[1] || "No",
         price: o.price,
         ret,
-        apr: ret * (365 / m.daysLeft),
+        apr: ret * (365 / m.daysLeft) + (m.holdingRewards ? HOLD_APR : 0),
+        holdingRewards: m.holdingRewards,
         daysLeft: m.daysLeft,
         end: m.end,
         liquidity: m.liquidity,
@@ -363,4 +368,94 @@ export function slate({ ids = [], bankroll = 1000, cap = 0.55 } = {}) {
     }
   }
   return kellySlate(picks, { bankroll, cap });
+}
+
+/* ---------- rewards and settling ---------- */
+
+// Markets paying daily liquidity rewards to resting limit orders near the middle.
+export function rewards() {
+  const out = [];
+  for (const m of state.byMarket.values()) {
+    if (!m.acceptingOrders || !(m.rewardsDaily > 0)) continue;
+    const mid = m.bid != null && m.ask != null ? (m.bid + m.ask) / 2 : m.yes;
+    const halfSpread = m.spread != null ? (m.spread * 100) / 2 : null;
+    out.push({
+      id: m.id,
+      question: m.question,
+      eventTitle: m.eventTitle,
+      url: m.url,
+      domain: m.domain,
+      daily: m.rewardsDaily,
+      maxSpread: m.rewardsMaxSpread,
+      minSize: m.rewardsMinSize,
+      mid,
+      bid: m.bid,
+      ask: m.ask,
+      spread: m.spread,
+      liquidity: m.liquidity,
+      volume24h: m.volume24h,
+      daysLeft: m.daysLeft,
+      // Pool per $1,000 of resting book: a rough sense of how crowded the rewards are.
+      per1k: m.liquidity > 0 ? (m.rewardsDaily / m.liquidity) * 1000 : null,
+      fitsNow: halfSpread != null && m.rewardsMaxSpread > 0 ? halfSpread <= m.rewardsMaxSpread : null,
+      twoSided: mid >= 0.1 && mid <= 0.9, // outside this band only two-sided quotes score
+      holdingRewards: m.holdingRewards,
+    });
+  }
+  return out.sort((a, b) => b.daily - a.daily || (b.per1k ?? 0) - (a.per1k ?? 0));
+}
+
+export function holdingMarkets() {
+  return [...state.byMarket.values()]
+    .filter((m) => m.holdingRewards && m.acceptingOrders)
+    .sort((a, b) => b.volume24h - a.volume24h)
+    .slice(0, 120)
+    .map((m) => ({ id: m.id, question: m.question, eventTitle: m.eventTitle, url: m.url, yes: m.yes, bid: m.bid, ask: m.ask, daysLeft: m.daysLeft, liquidity: m.liquidity, volume24h: m.volume24h }));
+}
+
+// Past their end date or with a result proposed on the oracle, but not paid out yet.
+export function settling() {
+  const out = [];
+  for (const m of state.byMarket.values()) {
+    const ended = m.daysLeft != null && m.daysLeft < 0;
+    const uma = (m.umaStatus || (m.umaStatuses || []).at(-1) || "").toLowerCase();
+    if (!ended && !uma) continue;
+    const leader = m.yes >= 0.5 ? "YES" : "NO";
+    const leaderPrice = leader === "YES" ? m.ask ?? m.yes : m.bid != null ? 1 - m.bid : 1 - m.yes;
+    out.push({
+      id: m.id,
+      question: m.question,
+      eventTitle: m.eventTitle,
+      url: m.url,
+      domain: m.domain,
+      yes: m.yes,
+      bid: m.bid,
+      ask: m.ask,
+      endedAgo: ended ? -m.daysLeft : null,
+      oracle: uma || null,
+      disputed: /disput/.test(uma) || (m.umaStatuses || []).some((x) => /disput/i.test(x)),
+      challengeEnds: m.umaEndDate,
+      acceptingOrders: m.acceptingOrders,
+      leader,
+      leaderPrice,
+      leftOver: leaderPrice != null ? 1 - leaderPrice : null,
+      liquidity: m.liquidity,
+      volume24h: m.volume24h,
+    });
+  }
+  return out.sort((a, b) => Number(b.disputed) - Number(a.disputed) || (b.volume24h || 0) - (a.volume24h || 0)).slice(0, 150);
+}
+
+// Vernier's YES probability for any live market: the board row if we have one, otherwise the calibrator.
+const fairCache = new Map();
+export function fairFor(m) {
+  const row = state.board.find((r) => r.id === m.id);
+  if (row?.fair != null) return { fair: row.fair, model: row.model };
+  const key = `${m.id}:${state.scannedAt}`;
+  if (!fairCache.has(key)) {
+    if (fairCache.size > 5000) fairCache.clear();
+    const ev = state.events.find((e) => e.id === m.eventId);
+    fairCache.set(key, m.acceptingOrders && m.daysLeft > 0.25 ? { fair: calibrate(m, ev).fair, model: "actuarial" } : null);
+  }
+  return fairCache.get(key);
 }

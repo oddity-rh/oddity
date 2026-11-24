@@ -21,6 +21,11 @@ Vernier is a live Polymarket reader. Connect it as an MCP server (`/mcp`, Stream
 | "What does my order really cost?" | `fill_cost` |
 | "Deeper read with news" | `ai_read` (rate limited) |
 | "Has Vernier been right before?" | `track_record`, `get_seal` |
+| "Check this wallet / my portfolio" | `check_wallet` |
+| "Who are the best traders?" | `list_traders` |
+| "Who holds this market?" | `market_holders` |
+| "Where can I earn rewards?" | `list_rewards` |
+| "What's about to pay out?" | `list_settling` |
 
 ## How to read the numbers
 

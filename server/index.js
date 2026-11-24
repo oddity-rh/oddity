@@ -8,6 +8,7 @@ import { aiEnabled, aiRead } from "./ai.js";
 import { tierOf, takeQuota, refundQuota, token, TIERS, claimBurn, recentBurns, BURN_MIN, BURN_DAYS } from "./tier.js";
 import { handleMcp } from "./mcp.js";
 import * as flow from "./flow.js";
+import * as traders from "./traders.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(here, "../web");
@@ -96,6 +97,20 @@ async function api(req, res, url) {
       return send(res, 502, { error: "Polymarket did not answer in time. Try again in a moment." });
     }
   }
+  if (p === "/api/rewards") return send(res, 200, { lp: engine.rewards().slice(0, 150), holding: engine.holdingMarkets(), holdApr: 0.04 });
+  if (p === "/api/settling") return send(res, 200, engine.settling());
+  if (["/api/traders", "/api/wins", "/api/wallet", "/api/smart"].includes(p)) {
+    try {
+      if (p === "/api/traders") return send(res, 200, await traders.leaderboard({ period: qs.get("period") || "week", category: qs.get("category") || "overall", sort: qs.get("sort") || "pnl", limit: 50 }));
+      if (p === "/api/wins") return send(res, 200, await traders.biggestWins({ period: qs.get("period") || "week", category: qs.get("category") || "overall" }));
+      if (p === "/api/wallet") return send(res, 200, await traders.wallet(String(qs.get("address") || "").trim()));
+      const m = engine.getState().byMarket.get(String(qs.get("id") || ""));
+      if (!m) return send(res, 404, { error: "Market not found in the live scan" });
+      return send(res, 200, await traders.smartHolders(m));
+    } catch (e) {
+      return send(res, e.status || 502, { error: e.status ? e.message : "Polymarket did not answer in time. Try again in a moment." });
+    }
+  }
   if (p === "/api/traps") return send(res, 200, engine.trapRadar({ domain: qs.get("domain") || "all", limit: Math.min(80, Number(qs.get("limit") || 40)) }));
   if (p === "/api/negrisk") return send(res, 200, engine.negRisk({ mode: qs.get("mode") || "all", limit: Math.min(80, Number(qs.get("limit") || 40)) }));
   if (p === "/api/slate") return send(res, 200, engine.slate({ ids: String(qs.get("ids") || "").split(",").filter(Boolean).slice(0, 8), bankroll: Number(qs.get("bankroll") || 1000), cap: Number(qs.get("cap") || 0.55) }));
@@ -181,6 +196,8 @@ async function autoPanel() {
 
 async function loop() {
   await engine.scan();
+  // A failed first scan leaves the site empty; try again soon instead of waiting the full interval.
+  if (engine.getState().error && !engine.getState().byMarket.size) setTimeout(loop, 20_000);
   autoPanel().catch(() => {});
   const s = engine.summary();
   console.log(`[scan] ${s.markets} markets, ${s.modeled} modeled, ${s.gaps} gaps, ${s.ladderBreaks} ladder breaks in ${s.scanMs}ms`);

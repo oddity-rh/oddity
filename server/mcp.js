@@ -2,6 +2,7 @@
 import * as engine from "./engine.js";
 import * as ledger from "./ledger.js";
 import * as flow from "./flow.js";
+import * as traders from "./traders.js";
 
 const TOOLS = [
   {
@@ -74,6 +75,31 @@ const TOOLS = [
     description: "Size up to 8 positions together: quarter-Kelly each, shrunk by 1/sqrt(k) for k picks on the same topic, then scaled to a total cap (default 55%). Omit marketIds to use the strongest live gaps, one per event.",
     inputSchema: { type: "object", properties: { marketIds: { type: "array", items: { type: "string" } }, bankroll: { type: "number" }, cap: { type: "number", description: "0.1–0.9" } } },
   },
+  {
+    name: "check_wallet",
+    description: "Full check of any Polymarket wallet: open value, profit split (trading, unrealised, liquidity rewards, rebates, holding yield, fees), 30-day profit series, winnings waiting to be claimed, and every open position scored against Vernier's price (holdEdge > 0 means Vernier would keep holding).",
+    inputSchema: { type: "object", properties: { address: { type: "string", description: "Polymarket proxy wallet, 0x…" } }, required: ["address"] },
+  },
+  {
+    name: "list_traders",
+    description: "Polymarket profit or volume leaderboard for a period and category, plus the biggest single resolved wins.",
+    inputSchema: { type: "object", properties: { period: { type: "string", enum: ["day", "week", "month", "all"] }, category: { type: "string", enum: ["overall", "politics", "crypto", "economics", "tech", "culture", "finance", "weather", "sports"] }, sort: { type: "string", enum: ["pnl", "volume"] } } },
+  },
+  {
+    name: "market_holders",
+    description: "Largest holders on each side of one market with their average price and profit there, badging wallets in this month's top 200 by profit, plus how many top traders sit on each side.",
+    inputSchema: { type: "object", properties: { marketId: { type: "string" } }, required: ["marketId"] },
+  },
+  {
+    name: "list_rewards",
+    description: "Markets paying daily liquidity rewards to resting limit orders (daily pool, max distance from the middle in cents, minimum size, pool per $1K of resting book, whether the current spread already fits), plus markets paying Polymarket's yearly holding reward.",
+    inputSchema: { type: "object", properties: { limit: { type: "number" } } },
+  },
+  {
+    name: "list_settling",
+    description: "Markets past their end date or with a result proposed or disputed on the UMA oracle, with the leading side, what it still costs, and the cents left before $1.",
+    inputSchema: { type: "object", properties: { limit: { type: "number" } } },
+  },
 ];
 
 const lim = (n, d, max = 50) => Math.max(1, Math.min(max, Number(n) || d));
@@ -130,6 +156,20 @@ async function callTool(name, a, ctx) {
       return engine.trapRadar({ domain: a.domain || "all", limit: lim(a.limit, 15) });
     case "kelly_slate":
       return engine.slate({ ids: (a.marketIds || []).map(String).slice(0, 8), bankroll: Number(a.bankroll) || 1000, cap: Number(a.cap) || 0.55 });
+    case "check_wallet":
+      return traders.wallet(String(a.address || "").trim());
+    case "list_traders": {
+      const [board, wins] = await Promise.all([traders.leaderboard({ period: a.period, category: a.category, sort: a.sort, limit: 25 }), traders.biggestWins({ period: a.period === "day" ? "week" : a.period, category: a.category, limit: 10 })]);
+      return { leaderboard: board, biggestWins: wins };
+    }
+    case "market_holders": {
+      const m = engine.getState().byMarket.get(String(a.marketId));
+      return m ? traders.smartHolders(m) : { error: "Market not found in the live scan" };
+    }
+    case "list_rewards":
+      return { liquidity: engine.rewards().slice(0, lim(a.limit, 20)), holding: engine.holdingMarkets().slice(0, lim(a.limit, 20)), holdingApr: 0.04 };
+    case "list_settling":
+      return engine.settling().slice(0, lim(a.limit, 20));
     default:
       throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
   }

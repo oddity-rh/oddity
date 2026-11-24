@@ -613,6 +613,11 @@ async function viewAgents() {
             <dt><code>list_outcome_sums</code></dt><dd>multi-outcome events vs $1</dd>
             <dt><code>list_traps</code></dt><dd>trap score 0–98</dd>
             <dt><code>kelly_slate</code></dt><dd>several bets sized together</dd>
+            <dt><code>check_wallet</code></dt><dd>any wallet, scored vs Vernier</dd>
+            <dt><code>list_traders</code></dt><dd>leaderboard + biggest wins</dd>
+            <dt><code>market_holders</code></dt><dd>who holds, top traders badged</dd>
+            <dt><code>list_rewards</code></dt><dd>liquidity + holding rewards</dd>
+            <dt><code>list_settling</code></dt><dd>awaiting the oracle</dd>
             <dt><code>list_yield</code></dt><dd>near-certain outcomes, per year</dd>
             <dt><code>list_flow</code></dt><dd>large trades and movers</dd>
             <dt><code>fill_cost</code></dt><dd>live book walk for a size</dd>
@@ -629,6 +634,7 @@ VERNIER_URL=${origin} node vernier.js slate --bankroll 500</pre>
             <dt><code>scan</code></dt><dd>one market, with each signal</dd>
             <dt><code>gaps</code> · <code>arb</code> · <code>traps</code> · <code>yield</code></dt><dd>the boards</dd>
             <dt><code>slate</code></dt><dd>several bets sized together</dd>
+            <dt><code>wallet</code> · <code>traders</code> · <code>rewards</code></dt><dd>wallets and incentives</dd>
             <dt><code>mcp</code></dt><dd>stdio bridge for any MCP client</dd>
           </dl>
           <p class="sub" style="margin-top:12px">Agents can also read <a class="link" href="/skill.md">skill.md</a> and <a class="link" href="/llms.txt">llms.txt</a>.</p>
@@ -925,12 +931,14 @@ async function mountHolders(m) {
   const el = $("#holdersPanel");
   if (!el) return;
   try {
-    const groups = await api(`/api/holders?id=${encodeURIComponent(m.id)}`);
-    el.innerHTML = `<h3>Largest holders</h3><p class="sub">Shares held by the biggest wallets on each side. One share pays $1 if that side wins.</p>
-      <div class="holders">${groups.map((g) => {
-        const top = g.holders.slice(0, 5);
+    const d = await api(`/api/smart?id=${encodeURIComponent(m.id)}`);
+    const sm = d.smartMoney.filter((x) => x.wallets);
+    el.innerHTML = `<h3>Largest holders</h3><p class="sub">The biggest wallets on each side, what they paid, and their profit on this market. ★ marks a top-200 trader this month by profit. Tap a name to check the wallet.</p>
+      ${sm.length ? `<div class="action none" style="margin-bottom:14px"><b>Top traders here:</b> ${sm.map((x) => `${x.wallets} on ${esc(x.outcome)} (${Math.round(x.shares).toLocaleString("en-US")} shares)`).join(" · ")}</div>` : ""}
+      <div class="holders">${d.sides.map((g) => {
+        const top = g.holders.slice(0, 6);
         const max = Math.max(1, ...top.map((h) => h.shares));
-        return `<div><small>${esc(g.outcome)}</small>${top.map((h) => `<a class="hrow" href="${profile(h.wallet)}" target="_blank" rel="noopener"><span>${esc(h.name)}</span><span class="mono">${Math.round(h.shares).toLocaleString()}</span><i style="width:${(h.shares / max) * 100}%"></i></a>`).join("") || `<p class="sub">No holders yet.</p>`}</div>`;
+        return `<div><small>${esc(g.outcome)}</small>${top.map((h) => `<a class="hrow" href="#/wallet/${h.wallet}" title="Paid ${cents(h.avgPrice)} on average · profit here ${h.pnl >= 0 ? "+" : "−"}${usd(Math.abs(h.pnl))}"><span>${h.smartRank ? `<b class="star-r">★${h.smartRank}</b> ` : ""}${esc(h.name)}</span><span class="mono">${Math.round(h.shares).toLocaleString()} <small class="${h.pnl >= 0 ? "up" : "down"}">${h.pnl >= 0 ? "+" : "−"}${usd(Math.abs(h.pnl))}</small></span><i style="width:${(h.shares / max) * 100}%"></i></a>`).join("") || `<p class="sub">No holders yet.</p>`}</div>`;
       }).join("")}</div>`;
   } catch (e) {
     el.innerHTML = `<h3>Largest holders</h3>${errorBox(e)}`;
@@ -954,7 +962,7 @@ async function viewYield() {
   view.innerHTML = `
     <section class="head"><p class="crumb">Yield</p>
       <h1>${title("Near-certain outcomes,", "priced as a yield.")}</h1>
-      <p class="lede">Buying the side that is almost sure to win at 95–99¢ and holding until it pays $1 works like a short bond. What matters is the return per year and what could still go wrong in the rules.</p>
+      <p class="lede">Buying the side that is almost sure to win at 95–99¢ and holding until it pays $1 works like a short bond. What matters is the return per year and what could still go wrong in the rules. Markets marked +4% also pay Polymarket's holding reward, already included.</p>${yieldTabs("yield")}
     </section>
     <div class="explain">
       <div><b>Return</b>What you make if it resolves your way: $1 minus the price, divided by the price.</div>
@@ -977,7 +985,7 @@ async function viewYield() {
     $("#yList").innerHTML = list.length
       ? `<div class="ytable"><div class="yrow yh"><span>Market</span><span>Buy</span><span class="r">Price</span><span class="r">Return</span><span class="r">${sameDay ? "Per day" : "Per year"}</span><span class="r">Closes in</span><span class="r">Depth</span><span>Check</span></div>
         ${list.slice(0, 80).map((r) => `<a class="yrow" href="#/m/${r.id}">
-          <span class="ym"><b>${esc(r.label ? `${r.eventTitle} · ${r.label}` : r.question)}</b></span>
+          <span class="ym"><b>${esc(r.label ? `${r.eventTitle} · ${r.label}` : r.question)}</b>${r.holdingRewards ? `<small>+4% a year holding reward included</small>` : ""}</span>
           <span><span class="tag ${r.side === "YES" ? "yes" : "no"}">${esc(r.outcome)}</span></span>
           <span class="r mono">${cents(r.price)}</span>
           <span class="r mono">${pct(r.ret, 2)}</span>
@@ -1082,10 +1090,223 @@ async function viewWatch() {
           <span class="r mono">${r.side && r.edge > 0 ? `+${cents(r.edge)} ${r.side}` : "–"}</span>
           <span class="r mono">${timeLeft(r.daysLeft)}</span>
           <span>${starBtn(r.id, r.yes)}</span></a>`;
-      }).join("")}</div>`;
+      }).join("")}</div>
+      <div class="panel" style="margin-top:24px"><h3>Price alerts</h3><p class="sub">Get a browser notification when a market's YES price crosses your level. Works while any Vernier tab is open; checked every minute.</p>
+        <div class="alerts">${rows.filter((r) => r.live).map((r) => `<form class="alert-row" data-id="${esc(r.id)}"><span class="ym"><b>${esc(r.question)}</b><small>YES now ${pct(r.yes)}${w[r.id]?.alert != null ? ` · alert at ${cents(w[r.id].alert)} (${w[r.id].dir === "up" ? "rises to" : "falls to"})` : ""}</small></span><input type="number" min="1" max="99" step="0.5" placeholder="¢" value="${w[r.id]?.alert != null ? (w[r.id].alert * 100).toFixed(1) : ""}" inputmode="decimal"/><button class="btn">${w[r.id]?.alert != null ? "Update" : "Set"}</button></form>`).join("")}</div>
+        <p class="sub" id="alertMsg" style="margin-top:10px"></p>
+      </div>`;
+    document.querySelectorAll(".alert-row").forEach((f) =>
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = f.dataset.id;
+        const v = Number(f.querySelector("input").value);
+        const row = rows.find((r) => r.id === id);
+        const list = watchList();
+        if (!list[id]) return;
+        if (!v) delete list[id].alert;
+        else Object.assign(list[id], { alert: v / 100, dir: v / 100 > row.yes ? "up" : "down", fired: false });
+        store.set("watch", list);
+        if (v && "Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+        $("#alertMsg").textContent = !v ? "Alert removed." : "Notification" in window && Notification.permission === "granted" ? `Alert saved: we'll notify you when YES ${v / 100 > row.yes ? "rises to" : "falls to"} ${v}¢.` : "Alert saved, but notifications are blocked in this browser. Allow them in the site settings.";
+        startAlerts();
+      })
+    );
   } catch (e) {
     $("#wList").innerHTML = errorBox(e);
   }
+}
+
+// Background check for watchlist price alerts while a tab is open.
+let alertTimer = null;
+function startAlerts() {
+  const armed = () => Object.entries(watchList()).filter(([, v]) => v.alert != null && !v.fired);
+  if (alertTimer || !armed().length) return;
+  const tick = async () => {
+    const list = armed();
+    if (!list.length) return (clearInterval(alertTimer), (alertTimer = null));
+    try {
+      const rows = await api(`/api/watch?ids=${list.map(([id]) => encodeURIComponent(id)).join(",")}`);
+      const w = watchList();
+      for (const r of rows) {
+        const a = w[r.id];
+        if (!r.live || !a || a.alert == null || a.fired) continue;
+        if ((a.dir === "up" && r.yes >= a.alert) || (a.dir === "down" && r.yes <= a.alert)) {
+          a.fired = true;
+          if ("Notification" in window && Notification.permission === "granted") new Notification("Vernier price alert", { body: `${r.question}\nYES is now ${pct(r.yes)} (your level ${cents(a.alert)})`, icon: "/logo.svg" });
+        }
+      }
+      store.set("watch", w);
+    } catch {}
+  };
+  alertTimer = setInterval(tick, 60_000);
+  tick();
+}
+
+const yieldTabs = (on) => `<div class="seg" style="margin-top:22px"><a href="#/yield" class="${on === "yield" ? "on" : ""}">Near-certain</a><a href="#/rewards" class="${on === "rewards" ? "on" : ""}">Liquidity rewards</a><a href="#/settling" class="${on === "settling" ? "on" : ""}">Settling now</a></div>`;
+
+/* ---------- liquidity & holding rewards ---------- */
+
+async function viewRewards() {
+  setNav("yield");
+  loading();
+  let d;
+  try {
+    d = await api("/api/rewards");
+  } catch (e) {
+    view.innerHTML = errorBox(e);
+    return;
+  }
+  view.innerHTML = `
+    <section class="head"><p class="crumb">Liquidity rewards</p>
+      <h1>${title("Get paid to quote,", "not only to be right.")}</h1>
+      <p class="lede">Polymarket pays a daily pool on these markets to whoever keeps limit orders resting near the middle price. Orders must be within the max distance from the middle and at least the minimum size. Quoting both sides earns more, and outside 10–90¢ only two-sided quotes count.</p>${yieldTabs("rewards")}
+    </section>
+    <div class="explain">
+      <div><b>Daily pool</b>USDC shared each day among qualifying makers in that market, paid at midnight UTC.</div>
+      <div><b>Pool per $1K of book</b>The daily pool divided by the orders already resting there. Higher means fewer makers splitting it; a rough guide, not a promise.</div>
+      <div><b>Fits now</b>Whether today's best bid and ask already sit inside the reward band. If not, your own quotes can be the tightest.</div>
+    </div>
+    ${d.lp.length ? `<div class="ytable rw"><div class="yrow yh"><span>Market</span><span class="r">Daily pool</span><span class="r">Max distance</span><span class="r">Min size</span><span class="r">Middle</span><span class="r">Book</span><span class="r">Per $1K</span><span>Fits now</span></div>
+      ${d.lp.slice(0, 120).map((r) => `<a class="yrow" href="#/m/${r.id}"><span class="ym"><b>${esc(r.question)}</b><small>${esc(r.domain?.label || "")} · closes in ${timeLeft(r.daysLeft)}${r.twoSided ? "" : " · two-sided only"}</small></span>
+        <b class="r mono">${dollars(r.daily)}</b><span class="r mono">±${r.maxSpread}¢</span><span class="r mono">${Math.round(r.minSize)} sh</span><span class="r mono">${cents(r.mid)}</span><span class="r mono">${usd(r.liquidity)}</span><span class="r mono">${r.per1k == null ? "–" : dollars(Math.min(r.per1k, 99999))}</span>
+        <span>${r.fitsNow == null ? "" : `<span class="tag ${r.fitsNow ? "yes" : "amber"}">${r.fitsNow ? "Yes" : `Spread ${cents(r.spread)}`}</span>`}</span></a>`).join("")}</div>` : `<div class="empty">No market in the live scan is paying liquidity rewards right now.</div>`}
+    <section class="head" style="margin-top:56px"><h2 class="h2">Holding rewards: ${pct(d.holdApr, 0)} a year</h2>
+      <p class="lede">On these markets Polymarket pays a yearly reward on the value of the shares you hold, accrued hourly and paid daily. The rate is set by Polymarket and can change. It stacks on top of any profit at resolution.</p>
+    </section>
+    ${d.holding.length ? `<div class="list hold">${d.holding.slice(0, 60).map((r) => `<a class="sib" href="#/m/${r.id}"><span>${esc(r.question)}</span><span class="mono">${pct(r.yes)} · ${timeLeft(r.daysLeft)}</span></a>`).join("")}</div>` : `<div class="empty">No holding-reward markets in the live scan right now.</div>`}`;
+}
+
+/* ---------- settling now ---------- */
+
+async function viewSettling() {
+  setNav("yield");
+  loading();
+  const rows = await api("/api/settling").catch((e) => ({ error: e }));
+  const label = (r) => (r.disputed ? ["Disputed", "no"] : /proposed/.test(r.oracle || "") ? ["Result proposed", "amber"] : r.oracle ? [r.oracle, ""] : ["Past end date", ""]);
+  view.innerHTML = `
+    <section class="head"><p class="crumb">Settling now</p>
+      <h1>${title("Finished, but not paid yet.", "The last cents live here.")}</h1>
+      <p class="lede">Markets past their end date or with a result proposed on the UMA oracle. Once a result is proposed there is a challenge window; if nobody disputes, it pays out. The leading side often still trades a few cents under $1. Disputed results take longer and can flip, so treat those as real risk.</p>${yieldTabs("settling")}
+    </section>
+    ${rows.error ? errorBox(rows.error) : rows.length ? `<div class="ytable st"><div class="yrow yh"><span>Market</span><span>Status</span><span class="r">YES now</span><span>Leader</span><span class="r">Leader costs</span><span class="r">Left on table</span><span class="r">Ended</span></div>
+      ${rows.map((r) => {
+        const [t, c] = label(r);
+        return `<a class="yrow" href="#/m/${r.id}"><span class="ym"><b>${esc(r.question)}</b><small>${esc(r.domain?.label || "")}${r.acceptingOrders ? "" : " · order book closed"}</small></span>
+          <span><span class="tag ${c}">${esc(t)}</span></span><span class="r mono">${pct(r.yes)}</span><span><span class="tag ${r.leader === "YES" ? "yes" : "no"}">${r.leader}</span></span>
+          <span class="r mono">${cents(r.leaderPrice)}</span><span class="r mono ${r.leftOver >= 0.01 ? "up" : ""}">${r.leftOver == null ? "–" : cents(Math.max(0, r.leftOver))}</span><span class="r mono">${r.endedAgo != null ? `${timeLeft(r.endedAgo)} ago` : "–"}</span></a>`;
+      }).join("")}</div>` : `<div class="empty">Nothing is waiting on a result right now.</div>`}`;
+}
+
+/* ---------- traders & wallets ---------- */
+
+const PERIOD_L = { day: "Today", week: "This week", month: "This month", all: "All time" };
+const CAT_L = { overall: "All", politics: "Politics", crypto: "Crypto", economics: "Economy", tech: "Tech", culture: "Culture", finance: "Finance", weather: "Weather", sports: "Sports" };
+
+async function viewTraders() {
+  setNav("traders");
+  const f = Object.assign({ period: "week", category: "overall", sort: "pnl" }, store.get("tradersF", {}));
+  const mine = store.get("myWallet", "");
+  view.innerHTML = `
+    <section class="head"><p class="crumb">Traders</p>
+      <h1>${title("Who is actually making money,", "and what they hold.")}</h1>
+      <p class="lede">Polymarket's own profit leaderboard, the biggest single wins, and a full check of any wallet: value, profit split into trading, rewards and fees, every open position scored against Vernier's price, and winnings waiting to be claimed.</p>
+    </section>
+    <form class="search" id="walletSearch"><input id="wq" placeholder="Paste a Polymarket wallet (0x…) to check it" value="${esc(mine)}" autocomplete="off" spellcheck="false" aria-label="Wallet address"/><button class="btn dark">Check wallet</button></form>
+    <div class="toolbar" id="tTools" style="margin-top:22px">
+      <div class="seg mini">${Object.entries(PERIOD_L).map(([k, l]) => `<button class="${f.period === k ? "on" : ""}" data-period="${k}">${l}</button>`).join("")}</div>
+      ${Object.entries(CAT_L).map(([k, l]) => `<button class="chip sm ${f.category === k ? "on" : ""}" data-cat="${k}">${l}</button>`).join("")}
+      <span class="spacer"></span>
+      <div class="seg mini">${[["pnl", "By profit"], ["volume", "By volume"]].map(([k, l]) => `<button class="${f.sort === k ? "on" : ""}" data-sort="${k}">${l}</button>`).join("")}</div>
+    </div>
+    <div class="flow"><div class="panel" id="lb"><div class="loading">Loading the leaderboard…</div></div><div class="panel" id="wins"><div class="loading">Loading big wins…</div></div></div>`;
+  $("#walletSearch").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const a = $("#wq").value.trim();
+    if (a) location.hash = `#/wallet/${a}`;
+  });
+  $("#tTools").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-period],[data-cat],[data-sort]");
+    if (!b) return;
+    if (b.dataset.period) f.period = b.dataset.period;
+    if (b.dataset.cat) f.category = b.dataset.cat;
+    if (b.dataset.sort) f.sort = b.dataset.sort;
+    store.set("tradersF", f);
+    viewTraders();
+  });
+  api(`/api/traders?period=${f.period}&category=${f.category}&sort=${f.sort}`)
+    .then((rows) => {
+      $("#lb").innerHTML = `<h3>Leaderboard · ${PERIOD_L[f.period]} · ${CAT_L[f.category]}</h3><p class="sub">Profit and volume over the period. Return is profit divided by volume traded: high return on low volume often means a few big bets, not a repeatable edge.</p>
+        <div class="ytable lbt"><div class="yrow yh"><span>#</span><span>Trader</span><span class="r">Profit</span><span class="r">Volume</span><span class="r">Return</span></div>
+        ${rows.map((r) => `<a class="yrow" href="#/wallet/${r.wallet}"><span class="mono">${r.rank}</span><span class="ym"><b>${esc(r.name)}${r.verified ? " ✓" : ""}</b><small class="mono">${r.wallet.slice(0, 6)}…${r.wallet.slice(-4)}</small></span><b class="r mono ${r.pnl >= 0 ? "up" : "down"}">${r.pnl >= 0 ? "+" : "−"}${usd(Math.abs(r.pnl))}</b><span class="r mono">${usd(r.volume)}</span><span class="r mono">${r.roi == null ? "–" : pct(r.roi)}</span></a>`).join("")}</div>`;
+    })
+    .catch((e) => ($("#lb").innerHTML = errorBox(e)));
+  api(`/api/wins?period=${f.period === "day" ? "week" : f.period}&category=${f.category}`)
+    .then((rows) => {
+      $("#wins").innerHTML = `<h3>Biggest single wins</h3><p class="sub">Largest profits on one market that resolved ${f.period === "all" ? "ever" : f.period === "month" ? "this month" : "this week"}.</p>
+        ${rows.map((r) => `<div class="fm"><a href="#/wallet/${r.wallet}">${esc(r.name)}</a><div class="f2"><span class="grow">${esc(r.title)}</span><b class="mono up">+${usd(r.pnl)}</b></div><div class="f2 sub"><span>Staked ${usd(r.staked)} → paid ${usd(r.paid)}${r.multiple ? ` (${r.multiple.toFixed(1)}×)` : ""}</span></div></div>`).join("") || `<p class="sub">No resolved wins in this window.</p>`}`;
+    })
+    .catch((e) => ($("#wins").innerHTML = errorBox(e)));
+}
+
+function pnlChart(series) {
+  if (series.length < 2) return `<div class="empty slim">Not enough history for a chart yet.</div>`;
+  const W = 640, H = 160, pad = 6;
+  const v = series.map((p) => p.pnl);
+  const lo = Math.min(0, ...v), hi = Math.max(0, ...v), span = hi - lo || 1;
+  const x = (i) => pad + (i / (series.length - 1)) * (W - pad * 2);
+  const y = (val) => pad + (1 - (val - lo) / span) * (H - pad * 2);
+  const d = series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.pnl).toFixed(1)}`).join("");
+  const up = v.at(-1) >= v[0];
+  return `<svg class="pnl" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Profit over the last month"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="zero"/><path d="${d}" class="${up ? "up" : "down"}"/></svg>
+    <div class="meta"><span>30 days ago <b>${usd(v[0])}</b></span><span>Now <b>${usd(v.at(-1))}</b></span><span>Change <b class="${up ? "up" : "down"}">${up ? "+" : "−"}${usd(Math.abs(v.at(-1) - v[0]))}</b></span></div>`;
+}
+
+async function viewWallet(addr) {
+  setNav("traders");
+  loading("Reading the wallet…");
+  let d;
+  try {
+    d = await api(`/api/wallet?address=${encodeURIComponent(addr)}`);
+  } catch (e) {
+    view.innerHTML = `<section class="head"><p class="crumb"><a href="#/traders">← Traders</a></p><h1>Wallet not found</h1></section>${errorBox(e)}`;
+    return;
+  }
+  const mine = store.get("myWallet", "") === d.wallet;
+  const P = d.pnl;
+  const signed = (x) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x))}`;
+  const holdTag = (p) => (p.holdEdge == null ? `<span class="tag">Not priced</span>` : p.holdEdge >= 0.02 ? `<span class="tag yes" title="Vernier gives this side ${pct(p.vernierWin)} vs a price of ${cents(p.price)}">Hold · +${cents(p.holdEdge)}</span>` : p.holdEdge <= -0.02 ? `<span class="tag no" title="Vernier gives this side ${pct(p.vernierWin)} vs a price of ${cents(p.price)}">Sell · ${cents(p.holdEdge)}</span>` : `<span class="tag">Fair</span>`);
+  view.innerHTML = `
+    <section class="head"><p class="crumb"><a href="#/traders">← Traders</a><span>·</span><a class="link" href="${profile(d.wallet)}" target="_blank" rel="noopener">Polymarket profile ↗</a></p>
+      <h1>${title(esc(d.name), `${signed(P.total)} all time.`)}</h1>
+      <p class="lede">${d.monthRank ? `#${d.monthRank} by profit this month. ` : ""}${d.trades.toLocaleString("en-US")} trades since ${d.joined ? new Date(d.joined * 1000).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "–"}. Every open position below is checked against Vernier's own price.</p>
+      <div class="head-act"><button class="btn" id="mineBtn">${mine ? "✓ Saved as my wallet" : "Save as my wallet"}</button></div>
+    </section>
+    ${d.redeemValue > 0.5 ? `<div class="action yes" style="margin-bottom:20px"><b>${dollars(d.redeemValue)} is waiting to be claimed</b> on ${d.redeemable.length} resolved ${d.redeemable.length === 1 ? "market" : "markets"}. Claim it from the Polymarket portfolio page.</div>` : ""}
+    <div class="stats four">
+      <div class="stat"><b>${usd(d.value)}</b><span>open positions value</span></div>
+      <div class="stat"><b class="${P.trading >= 0 ? "up" : "down"}">${signed(P.trading)}</b><span>profit from trading</span></div>
+      <div class="stat"><b>${usd(P.rewards + P.rebates + P.holdingYield)}</b><span>rewards, rebates and holding yield</span></div>
+      <div class="stat"><b>${d.scored ? `${d.agree} / ${d.disagree}` : "–"}</b><span>positions Vernier would hold / sell (of ${d.scored} priced)</span></div>
+    </div>
+    <div class="detail">
+      <div>
+        <div class="panel"><h3>Open positions</h3><p class="sub">Hold means Vernier gives that side a higher chance than today's price by 2¢ or more; Sell means lower. ${d.endingSoon ? `${d.endingSoon} close within 3 days.` : ""}</p>
+          ${d.positions.length ? `<div class="ytable pos"><div class="yrow yh"><span>Market</span><span>Side</span><span class="r">Paid</span><span class="r">Now</span><span class="r">Value</span><span class="r">Profit</span><span>Vernier</span></div>
+          ${d.positions.slice(0, 120).map((p) => `<a class="yrow" href="${p.marketId ? `#/m/${p.marketId}` : esc(p.url)}" ${p.marketId ? "" : `target="_blank" rel="noopener"`}><span class="ym"><b>${esc(p.title)}</b><small>${Math.round(p.shares).toLocaleString("en-US")} shares${p.end ? ` · ends ${esc(p.end.slice(0, 10))}` : ""}</small></span><span><span class="tag ${p.outcomeIndex === 0 ? "yes" : "no"}">${esc(p.outcome)}</span></span><span class="r mono">${cents(p.avgPrice)}</span><span class="r mono">${cents(p.price)}</span><span class="r mono">${usd(p.value)}</span><span class="r mono ${p.pnl >= 0 ? "up" : "down"}">${signed(p.pnl)}</span><span>${holdTag(p)}</span></a>`).join("")}</div>` : `<div class="empty slim">No open positions.</div>`}
+        </div>
+      </div>
+      <div>
+        <div class="panel"><h3>Profit, last 30 days</h3>${pnlChart(d.series)}</div>
+        <div class="panel"><h3>Where the profit came from</h3><p class="sub">All time, as Polymarket reports it.</p>
+          <dl class="kv"><dt>Trading (bought and sold)</dt><dd class="${P.trading >= 0 ? "up" : "down"}">${signed(P.trading)}</dd><dt>Still open (not realised)</dt><dd class="${P.unrealized >= 0 ? "up" : "down"}">${signed(P.unrealized)}</dd><dt>Liquidity rewards</dt><dd>${usd(P.rewards)}</dd><dt>Maker and taker rebates</dt><dd>${usd(P.rebates)}</dd><dt>Holding rewards</dt><dd>${usd(P.holdingYield)}</dd><dt>Fees paid</dt><dd>${usd(Math.abs(P.fees))}</dd><dt>Volume traded</dt><dd>${usd(P.volume)}</dd><dt>Biggest single win</dt><dd>${usd(d.biggestWin)}</dd><dt>Total</dt><dd><b>${signed(P.total)}</b></dd></dl>
+        </div>
+        ${d.redeemable.length ? `<div class="panel"><h3>Ready to claim</h3>${d.redeemable.slice(0, 20).map((p) => `<div class="sib"><span>${esc(p.title)} · ${esc(p.outcome)}</span><span class="mono">${dollars(p.value)}</span></div>`).join("")}</div>` : ""}
+      </div>
+    </div>`;
+  $("#mineBtn").addEventListener("click", () => {
+    store.set("myWallet", mine ? "" : d.wallet);
+    viewWallet(addr);
+  });
 }
 
 const arbTabs = (on) => `<div class="seg" style="margin-top:22px"><a href="#/ladders" class="${on === "ladders" ? "on" : ""}">Ladder breaks</a><a href="#/baskets" class="${on === "baskets" ? "on" : ""}">Baskets</a><a href="#/negrisk" class="${on === "negrisk" ? "on" : ""}">Outcome sums</a></div>`;
@@ -1137,7 +1358,7 @@ async function viewHome() {
       <canvas id="field" aria-hidden="true"></canvas>
       <div class="hero-copy" id="heroCopy">
         <h1>${title("Read the odds", "before you take them.")}</h1>
-        <p class="hero-sub">Vernier prices Polymarket crypto markets from the live coin price, then shows where the crowd is off after trading costs.</p>
+        <p class="hero-sub">Vernier prices every live Polymarket market, shows where the crowd is off after trading costs, and sizes the trade.</p>
         <div class="cta-wrap"><a class="cta" href="#/board">Open the board</a></div>
       </div>
       <div class="strip" id="strip">${stripItems(s)}</div>
@@ -1154,20 +1375,25 @@ async function viewHome() {
 
       <section class="band rv">
         <div class="band-head">
-          <h2 class="h2">${title("Seven ways", "to read a market.")}</h2>
+          <h2 class="h2">${title("Twelve ways", "to read a market.")}</h2>
           <p>Each one answers a single question before you trade. Counts are live from the last scan.</p>
         </div>
         <div class="readings">
           ${[
-            ["#/board", "Price gaps", "Is the price wrong? Our odds from live spot and volatility, compared with the price you can buy at.", s?.gaps, "worth trading"],
+            ["#/board", "Price gaps", "Is the price wrong? Crypto prices from live spot and volatility; every other topic from four order-book signals.", s?.gaps, "worth trading"],
+            ["#/slate", "Slate", "How much on each? Several picks sized together, shrunk when they share a topic, capped as a whole.", "8", "picks max"],
             ["#/yield", "Yield", "Which near-certain outcomes pay the most per year, and which ones have rules that could still bite?", s?.yields, "this month"],
+            ["#/rewards", "Liquidity rewards", "Which markets pay you just to keep limit orders resting near the middle, and how crowded is each pool?", s?.lpRewards, "paying daily"],
+            ["#/settling", "Settling now", "Which markets are finished but not paid, and what is left on the table before $1?", s?.settling, "awaiting result"],
             ["#/flow", "Flow", "Where is the big money going? Every large trade, the markets drawing the most size, and the day's biggest moves.", "Live", "large trades"],
+            ["#/traders", "Traders", "Who is actually making money? The leaderboard, the biggest wins, and a full check of any wallet against our prices.", "Top 50", "per period"],
             ["#/ladders", "Ladder breaks", "Is a harder outcome priced above an easier one? Then buying both sides locks a profit.", s?.ladderBreaks, "locked pairs"],
-            ["#/baskets", "Baskets", "Do the outcomes of one event add up to $1? If buying all of them costs less, the basket pays.", s?.bookArbs, "under $1"],
+            ["#/negrisk", "Outcome sums", "Do the outcomes of one event add up to $1? Full sets under $1, bids over $1, and the odds left for someone unlisted.", s?.negriskArbs, "set arbs"],
+            ["#/traps", "Trap radar", "How can this market catch you out? Rule wording, clock cutoffs, single-exchange candles, thin books, scored 0–98.", s?.traps, "high risk"],
             ["#/fineprint", "Fine print", "Does the rule say what the headline says? Announcements, revisions, disputed oracle results.", s?.fineFlags, "read first"],
             ["#/record", "Track record", "Were we right before? Every forecast is sealed hourly and scored against the market when it settles.", s?.ledger?.forecasts?.toLocaleString(), "sealed"],
           ]
-            .map(([h, t, p, n, l], i) => `<a class="reading" href="${h}"><span class="ix">0${i + 1}</span><h3>${t}</h3><p>${p}</p><span class="count">${n ?? "–"}<small>${l}</small></span><span class="arr" aria-hidden="true">→</span></a>`)
+            .map(([h, t, p, n, l], i) => `<a class="reading" href="${h}"><span class="ix">${String(i + 1).padStart(2, "0")}</span><h3>${t}</h3><p>${p}</p><span class="count">${n ?? "–"}<small>${l}</small></span><span class="arr" aria-hidden="true">→</span></a>`)
             .join("")}
         </div>
       </section>
@@ -1262,6 +1488,10 @@ async function route() {
     if (page === "traps") return await viewTraps();
     if (page === "negrisk") return await viewNegRisk();
     if (page === "slate") return await viewSlate();
+    if (page === "rewards") return await viewRewards();
+    if (page === "settling") return await viewSettling();
+    if (page === "traders") return await viewTraders();
+    if (page === "wallet" && arg) return await viewWallet(arg);
     if (page === "record") return await viewRecord();
     if (page === "agents") return await viewAgents();
     return await viewBoard();
@@ -1271,4 +1501,5 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 updateWatchCount();
+startAlerts();
 refreshSummary().then(route);

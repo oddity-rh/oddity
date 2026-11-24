@@ -38,6 +38,9 @@ const HELP = `vernier: Polymarket reads in your terminal  (server: ${BASE}, set 
   vernier traps                               trap radar
   vernier yield [--days 31]                   near-certain outcomes per year
   vernier slate [--bankroll 1000] [--ids a,b] several bets sized together
+  vernier wallet 0x…                          any wallet: value, profit, positions vs Vernier
+  vernier traders [--period week] [--category crypto]
+  vernier rewards                             markets paying liquidity rewards
   vernier mcp                                 stdio MCP bridge to the server
   vernier init                                add Vernier MCP to Claude Code, Claude Desktop, Cursor
 
@@ -85,6 +88,24 @@ async function main() {
       d.legs.forEach((l) => console.log(`${cut(l.question, 52)} ${l.side.padEnd(3)} ${c(l.entry)}  $${l.usd.toFixed(2)}  (+$${l.expectedUsd.toFixed(2)})`));
       console.log(`\nIn play $${d.total.toFixed(2)} of $${d.bankroll} · cash $${d.reserve.toFixed(2)} · expected +$${d.expectedUsd.toFixed(2)}${d.capped ? " · scaled to cap" : ""}`);
     });
+  }
+  if (cmd === "wallet") {
+    const d = await get(`/api/wallet?address=${encodeURIComponent(pos[1] || "")}`);
+    return out(d, () => {
+      const u = (x) => `${x < 0 ? "-" : ""}$${Math.abs(Math.round(x)).toLocaleString()}`;
+      console.log(`\n${d.name}  value ${u(d.value)}  all-time ${u(d.pnl.total)}  (trading ${u(d.pnl.trading)}, rewards ${u(d.pnl.rewards)})${d.monthRank ? `  #${d.monthRank} this month` : ""}`);
+      if (d.redeemValue > 0.5) console.log(`  ${u(d.redeemValue)} waiting to be claimed`);
+      console.log("");
+      d.positions.slice(0, 25).forEach((p) => console.log(`${cut(p.title, 52)} ${cut(p.outcome, 4)} ${c(p.avgPrice)}→${c(p.price)}  ${u(p.value).padStart(8)}  ${p.holdEdge == null ? "" : p.holdEdge >= 0.02 ? "HOLD" : p.holdEdge <= -0.02 ? "SELL" : "fair"}`));
+    });
+  }
+  if (cmd === "traders") {
+    const rows = await get(`/api/traders?period=${flags.period || "week"}&category=${flags.category || "overall"}`);
+    return out(rows, () => rows.slice(0, 25).forEach((r) => console.log(`${String(r.rank).padStart(3)}  ${cut(r.name, 28)} ${r.wallet}  $${Math.round(r.pnl).toLocaleString()}`)));
+  }
+  if (cmd === "rewards") {
+    const d = await get("/api/rewards");
+    return out(d, () => d.lp.slice(0, 25).forEach((r) => console.log(`${cut(r.question, 56)} $${r.daily}/day  ±${r.maxSpread}¢  min ${r.minSize}  book $${Math.round(r.liquidity)}`)));
   }
   if (cmd === "mcp") {
     // stdio ↔ HTTP bridge: each JSON-RPC line goes to the server's /mcp.

@@ -75,6 +75,12 @@ export function normalizeMarket(m, event) {
     negRisk: Boolean(m.negRisk),
     umaStatuses: arr(m.umaResolutionStatuses),
     feesEnabled: Boolean(m.feesEnabled),
+    rewardsDaily: arr(m.clobRewards).reduce((t, r) => t + num(r.rewardsDailyRate, 0), 0),
+    rewardsMinSize: num(m.rewardsMinSize, 0),
+    rewardsMaxSpread: num(m.rewardsMaxSpread, 0), // in cents from the midpoint
+    holdingRewards: Boolean(m.holdingRewardsEnabled),
+    umaStatus: m.umaResolutionStatus || null,
+    umaEndDate: m.umaEndDate || null,
   };
 }
 
@@ -102,7 +108,14 @@ export function normalizeEvent(e) {
 
 async function page(params) {
   const q = new URLSearchParams({ closed: "false", active: "true", archived: "false", order: "volume24hr", ascending: "false", ...params });
-  return getJson(`${GAMMA}/events?${q}`);
+  for (let i = 0; ; i++) {
+    try {
+      return await getJson(`${GAMMA}/events?${q}`);
+    } catch (e) {
+      if (i >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
 }
 
 // Live non-sports events ranked by 24h volume, plus every live crypto-price event.
