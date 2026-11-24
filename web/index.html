@@ -6,7 +6,13 @@
   <title>Vernier — read the odds before you take them</title>
   <meta name="description" content="Vernier prices every live Polymarket market, finds arbitrage across outcomes, scores fine-print traps, sizes slates, tracks rewards, traders and wallets, and keeps a sealed public track record." />
   <meta property="og:title" content="Vernier — read the odds before you take them" />
-  <meta property="og:description" content="Live Polymarket price gaps after trading costs, ladder breaks, basket sums, fine print and a sealed track record." />
+  <meta property="og:description" content="Every live Polymarket market priced against a model: price gaps after costs, arbitrage across outcomes, trap scores, rewards, traders and a sealed track record." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="/og.png" />
   <meta name="theme-color" content="#ffffff" />
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,36 +28,67 @@
         <span>Vernier</span>
       </a>
       <nav class="nav" id="nav" aria-label="Sections">
-        <a href="#/board" data-nav="board">Price gaps</a>
-        <a href="#/yield" data-nav="yield">Yield</a>
-        <a href="#/flow" data-nav="flow">Flow</a>
-        <a href="#/traders" data-nav="traders">Traders</a>
-        <a href="#/ladders" data-nav="arb">Arbitrage</a>
-        <a href="#/slate" data-nav="slate">Slate</a>
-        <a href="#/fineprint" data-nav="fineprint">Fine print</a>
-        <a href="#/record" data-nav="record">Record</a>
+        <div class="ng" data-group="board flow slate">
+          <button class="ng-t" aria-haspopup="true">Markets<svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          <div class="ng-p">
+            <a href="#/board" data-nav="board"><b>Price gaps</b><small>Where our odds beat the price you can buy at</small></a>
+            <a href="#/flow" data-nav="flow"><b>Flow</b><small>Large trades and the day's biggest moves</small></a>
+            <a href="#/slate" data-nav="slate"><b>Slate</b><small>Several bets sized together, safely</small></a>
+          </div>
+        </div>
+        <div class="ng" data-group="yield">
+          <button class="ng-t" aria-haspopup="true">Income<svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          <div class="ng-p">
+            <a href="#/yield"><b>Yield</b><small>Near-certain outcomes, priced per year</small></a>
+            <a href="#/rewards"><b>Liquidity rewards</b><small>Markets that pay you to quote</small></a>
+            <a href="#/settling"><b>Settling now</b><small>Finished markets not paid out yet</small></a>
+          </div>
+        </div>
+        <div class="ng" data-group="arb">
+          <button class="ng-t" aria-haspopup="true">Arbitrage<svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          <div class="ng-p">
+            <a href="#/ladders"><b>Ladder breaks</b><small>Harder priced above easier: locked profit</small></a>
+            <a href="#/baskets"><b>Baskets</b><small>Buy every outcome for under $1</small></a>
+            <a href="#/negrisk"><b>Outcome sums</b><small>Every multi-outcome event checked against $1</small></a>
+          </div>
+        </div>
+        <div class="ng" data-group="fineprint record">
+          <button class="ng-t" aria-haspopup="true">Risk<svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          <div class="ng-p">
+            <a href="#/traps"><b>Trap radar</b><small>Markets scored by how they can catch you out</small></a>
+            <a href="#/fineprint"><b>Fine print</b><small>Rule wording and oracle disputes</small></a>
+            <a href="#/record"><b>Track record</b><small>Sealed forecasts, scored when markets settle</small></a>
+          </div>
+        </div>
+        <a class="ng-l" href="#/traders" data-nav="traders">Traders</a>
+        <a class="ng-l" href="#/method" data-nav="method">How it works</a>
       </nav>
       <div class="top-act">
+        <span class="live" id="live" title="Time since the last full market scan"><i></i><span>Connecting…</span></span>
+        <button class="kbtn" id="kbtn" aria-label="Search markets, wallets and pages"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><kbd>⌘K</kbd></button>
         <a class="watch-link" href="#/watch" data-nav="watch" aria-label="Watchlist" title="Your watchlist"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span id="watchCount"></span></a>
         <a class="pill" href="#/agents" data-nav="agents">Agents &amp; API</a>
       </div>
       <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><span></span><span></span></button>
     </div>
     <div class="sheet" id="sheet" hidden>
-      <a href="#/board">Price gaps</a>
-      <a href="#/yield">Yield</a>
-      <a href="#/flow">Flow</a>
-      <a href="#/traders">Traders</a>
-      <a href="#/ladders">Arbitrage</a>
-      <a href="#/slate">Slate</a>
-      <a href="#/fineprint">Fine print</a>
-      <a href="#/record">Track record</a>
-      <a href="#/watch">Watchlist</a>
-      <a href="#/agents">Agents &amp; API</a>
+      <small>Markets</small><a href="#/board">Price gaps</a><a href="#/flow">Flow</a><a href="#/slate">Slate</a>
+      <small>Income</small><a href="#/yield">Yield</a><a href="#/rewards">Liquidity rewards</a><a href="#/settling">Settling now</a>
+      <small>Arbitrage</small><a href="#/ladders">Ladder breaks</a><a href="#/baskets">Baskets</a><a href="#/negrisk">Outcome sums</a>
+      <small>Risk</small><a href="#/traps">Trap radar</a><a href="#/fineprint">Fine print</a><a href="#/record">Track record</a>
+      <small>More</small><a href="#/traders">Traders</a><a href="#/watch">Watchlist</a><a href="#/method">How it works</a><a href="#/agents">Agents &amp; API</a>
     </div>
   </header>
 
   <main id="view" tabindex="-1"></main>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="kp" id="kp" hidden role="dialog" aria-modal="true" aria-label="Search">
+    <div class="kp-box">
+      <div class="kp-in"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><input id="kpq" placeholder="Search markets, pages, or paste a wallet / Polymarket link" autocomplete="off" spellcheck="false"/><kbd>esc</kbd></div>
+      <div class="kp-list" id="kpl" role="listbox"></div>
+      <div class="kp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>⌘K</kbd> toggle</span></div>
+    </div>
+  </div>
 
   <footer class="foot" id="foot">
     <div class="foot-in">
@@ -61,7 +98,7 @@
       </div>
       <div class="foot-cols">
         <div><small>Read</small><a href="#/board">Price gaps</a><a href="#/yield">Yield</a><a href="#/rewards">Liquidity rewards</a><a href="#/settling">Settling now</a><a href="#/flow">Flow</a><a href="#/traders">Traders</a><a href="#/ladders">Ladder breaks</a><a href="#/baskets">Baskets</a><a href="#/negrisk">Outcome sums</a><a href="#/slate">Slate</a><a href="#/fineprint">Fine print</a><a href="#/traps">Trap radar</a></div>
-        <div><small>Yours</small><a href="#/watch">Watchlist</a><a href="#/record">Track record</a><a href="#/agents">MCP &amp; API</a><a href="/llms.txt">llms.txt</a></div>
+        <div><small>Yours</small><a href="#/watch">Watchlist</a><a href="#/record">Track record</a><a href="#/agents">MCP &amp; API</a><a href="#/method">How it works</a><a href="/llms.txt">llms.txt</a></div>
         <div><small>$VERNIER</small><span id="footToken">Contract announced on X</span><span>Robinhood Chain</span></div>
       </div>
     </div>

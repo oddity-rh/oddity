@@ -48,7 +48,7 @@ let summary = null;
 async function refreshSummary() {
   try {
     summary = await api("/api/summary");
-    $("#footToken").innerHTML = summary.token ? `<span class="mono">${esc(summary.token.ca)}</span>` : "Contract announced on X";
+    ($("#footToken") || {}).innerHTML = summary.token ? `<span class="mono">${esc(summary.token.ca)}</span>` : "Contract announced on X";
     const strip = $("#strip");
     if (strip) strip.innerHTML = stripItems(summary);
   } catch {}
@@ -85,10 +85,10 @@ function fineBadge(f) {
 
 function marketCard(r) {
   const tag = r.side && r.edge >= (summary?.minEdge ?? 0.02) ? `<span class="tag ${r.side === "YES" ? "yes" : "no"}">+${cents(r.edge)} on ${r.side}</span>` : `<span class="tag">Fairly priced</span>`;
-  return `<a class="card" href="#/m/${encodeURIComponent(r.id)}">
+  return `<a class="card" data-id="${esc(r.id)}" href="#/m/${encodeURIComponent(r.id)}">
     <div class="card-top"><span class="tag">${esc(r.inputs?.asset || r.domain?.label || "")} · ${MODEL_TAG[r.model] || "Model"}</span><span class="ct-r">${tag}${starBtn(r.id, r.yes)}</span></div>
     <p class="q">${esc(r.question)}</p>
-    <div class="pair"><div><small>Market says</small><b>${pct(r.yes)}</b></div><div class="ours"><small>Vernier says</small><b>${pct(r.fair)}</b></div></div>
+    <div class="pair"><div><small>Market says</small><b data-v="yes">${pct(r.yes)}</b></div><div class="ours"><small>Vernier says</small><b data-v="fair">${pct(r.fair)}</b></div></div>
     ${scale(r.yes, r.fair, r.side)}
     ${actionLine(r, summary?.minEdge)}
     ${r.reason ? `<p class="reason">${esc(r.reason)}</p>` : ""}
@@ -98,6 +98,8 @@ function marketCard(r) {
 
 function setNav(name) {
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === name));
+  document.querySelectorAll(".ng").forEach((g) => g.classList.toggle("on", g.dataset.group.split(" ").includes(name)));
+  if (document.activeElement?.closest?.(".ng")) document.activeElement.blur();
   document.body.classList.toggle("landing", name === "home");
   view.className = name === "home" ? "" : "wrap";
 }
@@ -136,16 +138,17 @@ async function viewBoard() {
     <div class="explain">
       <div><b>○&nbsp; Market says</b>The YES price on Polymarket, read as a probability. 34¢ means the crowd gives it 34%.</div>
       <div><b>◆&nbsp; Vernier says</b>Our probability: from the price model for crypto prices, from four order-book signals for everything else. Green bar when YES is cheap, red when NO is.</div>
-      <div><b>Worth per share</b>Our probability minus the price you would pay right now, after crossing the buy/sell gap. We list it only when it is ${cents(s?.minEdge ?? 0.02, 0)} or more.</div>
+      <div><b>Worth per share ${tip("edge")}</b>Our probability minus the price you would pay right now, after crossing the buy/sell gap. We list it only when it is ${cents(s?.minEdge ?? 0.02, 0)} or more.</div>
     </div>
     <div class="toolbar" id="toolbar">
       ${[["all", "All topics"], ...(s?.domains || []).map((d) => [d.id, d.label])].map(([id, l]) => `<button class="chip ${id === topic ? "on" : ""}" data-topic="${id}">${esc(l)}</button>`).join("")}
       ${topic === "crypto" ? `<span class="tsep"></span>${["ALL", "BTC", "ETH", "SOL", "XRP", "DOGE"].map((a) => `<button class="chip sm ${a === asset ? "on" : ""}" data-asset="${a}">${a === "ALL" ? "All coins" : a}</button>`).join("")}` : ""}
       <span class="spacer"></span>
-      <div class="seg mini" id="srcSeg" title="Which model priced the market">${[["all", "Any model"], ["price", "Price model"], ["actuarial", "Order-book"]].map(([id, l]) => `<button class="${id === src ? "on" : ""}" data-src="${id}">${l}</button>`).join("")}</div>
+      ${tip("model")}<div class="seg mini" id="srcSeg" title="Which model priced the market">${[["all", "Any model"], ["price", "Price model"], ["actuarial", "Order-book"]].map(([id, l]) => `<button class="${id === src ? "on" : ""}" data-src="${id}">${l}</button>`).join("")}</div>
       <label class="toggle"><input type="checkbox" id="onlyGaps" ${onlyGaps ? "checked" : ""}/> Only show markets worth trading</label>
     </div>
-    <div id="cards" class="grid"><div class="loading">Loading markets…</div></div>`;
+    <div id="cards" class="grid"><div class="loading">Loading markets…</div></div>
+    ${srcNote(SRC.scan + " Cards update in place every minute.")}`;
 
   bindSearch();
   $("#toolbar").addEventListener("click", (e) => {
@@ -164,11 +167,26 @@ async function viewBoard() {
   try {
     let rows = await api(`/api/board?domain=${topic}&model=${src}&limit=200${onlyGaps ? "&gaps=1" : ""}`);
     if (topic === "crypto" && asset !== "ALL") rows = rows.filter((r) => r.inputs?.asset === asset);
-    $("#cards").innerHTML = rows.length
+    clearPageTimer();
+    pageTimer = setInterval(async () => {
+      try {
+        const fresh = await api(`/api/board?domain=${topic}&model=${src}&limit=200${onlyGaps ? "&gaps=1" : ""}`);
+        for (const r of fresh) {
+          const card = view.querySelector(`.card[data-id="${CSS.escape(r.id)}"]`);
+          if (!card) continue;
+          for (const [k, v] of [["yes", r.yes], ["fair", r.fair]]) {
+            const el = card.querySelector(`[data-v="${k}"]`);
+            const txt = pct(v);
+            if (el && el.textContent !== txt) flashNum(el, txt, parseFloat(txt) > parseFloat(el.textContent));
+          }
+        }
+      } catch {}
+    }, 60_000);
+    ($("#cards") || {}).innerHTML = rows.length
       ? rows.slice(0, 60).map(marketCard).join("")
       : `<div class="empty" style="grid-column:1/-1">No market in this view is off by more than the trading cost right now. Untick the filter to see every priced market.</div>`;
   } catch (e) {
-    $("#cards").innerHTML = errorBox(e);
+    ($("#cards") || {}).innerHTML = errorBox(e);
   }
 }
 
@@ -185,6 +203,7 @@ async function viewMarket(query, isFind) {
     return;
   }
   if (isFind) history.replaceState(null, "", `#/m/${m.id}`);
+  document.title = `${m.question} · Vernier`;
   const s = summary || (await refreshSummary());
   const i = m.inputs || {};
   const bankroll = store.get("bankroll", 1000);
@@ -213,8 +232,14 @@ async function viewMarket(query, isFind) {
       <p class="crumb"><a href="#/board">← Price gaps</a><span>·</span><span>${esc(m.domain?.label || "")}</span></p>
       <h1 class="q-title">${esc(m.question)}</h1>
       <p class="sub">${esc(m.eventTitle)} · closes in ${timeLeft(m.daysLeft)} · <a href="${esc(m.url)}" target="_blank" rel="noopener" class="link">Open on Polymarket ↗</a></p>
-      <div class="head-act">${starBtn(m.id, m.yes, true)}</div>
+      <div class="head-act">${starBtn(m.id, m.yes, true)}<button class="btn ghost" data-copy="${esc(location.origin + "/#/m/" + m.id)}" data-msg="Link copied">Copy link</button></div>
     </section>
+    <div class="mbar" id="mbar" aria-hidden="true"><div class="mbar-in">
+      <span class="mbar-q">${esc(m.question)}</span>
+      <span class="mbar-n"><small>Market</small><b class="mono">${pct(m.yes)}</b></span>
+      <span class="mbar-n"><small>Vernier</small><b class="mono">${pct(m.fair ?? m.ai?.probability)}</b></span>
+      ${m.side && m.edge >= (s?.minEdge ?? 0.02) ? `<span class="tag ${m.side === "YES" ? "yes" : "no"}">Buy ${m.side} at ${cents(m.entry)} · +${cents(m.edge)}</span>` : `<span class="tag">No trade</span>`}
+    </div></div>
     <div class="detail">
       <div>
         <div class="panel">
@@ -222,6 +247,7 @@ async function viewMarket(query, isFind) {
           ${scale(m.yes, m.fair ?? m.ai?.probability ?? null, m.side)}
           ${actionLine(m, s?.minEdge)}
           <div class="meta"><span>Best buy (ask) <b>${cents(m.ask)}</b></span><span>Best sell (bid) <b>${cents(m.bid)}</b></span><span>24h move <b>${m.change1d >= 0 ? "+" : ""}${cents(m.change1d)}</b></span><span>24h volume <b>${usd(m.volume24h)}</b></span><span>Order book depth <b>${usd(m.liquidity)}</b></span></div>
+          ${srcNote(SRC.scan)}
         </div>
         <div class="panel" id="chartPanel"></div>
         <div class="panel"><h3>Why we get this number</h3>${m.reason ? `<p class="reason">${esc(m.reason)}</p>` : ""}${why}</div>
@@ -235,7 +261,7 @@ async function viewMarket(query, isFind) {
       </div>
       <div>
         <div class="panel" id="bookPanel"></div>
-        <div class="panel"><h3>How much to put in</h3><p class="sub">Quarter-Kelly: a conservative size that grows a bankroll when our odds are right, and caps any single bet at 10%. Holding several bets? Add this one to a slate.</p>
+        <div class="panel"><h3>How much to put in ${tip("kelly")}</h3><p class="sub">Quarter-Kelly: a conservative size that grows a bankroll when our odds are right, and caps any single bet at 10%. Holding several bets? Add this one to a slate.</p>
           <label class="field">Your bankroll (USD)<input id="bankroll" type="number" min="1" step="50" value="${bankroll}" inputmode="decimal"/></label>
           <div class="sizes" id="sizes"></div>
           <button class="btn" id="slateBtn" style="margin-top:14px"></button> <a class="link" href="#/slate" style="margin-left:8px">Open slate →</a>
@@ -251,15 +277,20 @@ async function viewMarket(query, isFind) {
     store.set("bankroll", b);
     const k = m.side && m.winProb && m.entry ? Math.min(0.1, Math.max(0, (m.winProb - m.entry) / (1 - m.entry)) * 0.25) : 0;
     const stake = b * k;
-    $("#sizes").innerHTML = m.side && k > 0
+    ($("#sizes") || {}).innerHTML = m.side && k > 0
       ? `<div><b>${usd(stake)}</b><small>stake on ${m.side} (${(k * 100).toFixed(1)}%)</small></div><div><b>${Math.floor(stake / m.entry).toLocaleString()}</b><small>shares at ${cents(m.entry)}</small></div><div><b>+${usd(stake * (m.winProb / m.entry - 1))}</b><small>expected profit</small></div>`
       : `<div style="grid-column:1/-1"><b>$0</b><small>No position: there is no gap worth paying the spread for.</small></div>`;
   };
   $("#bankroll").addEventListener("input", renderSizes);
   renderSizes();
   const slateLabel = () => ($("#slateBtn").textContent = slateIds().includes(m.id) ? "✓ In your slate (remove)" : "+ Add to slate");
-  $("#slateBtn").addEventListener("click", () => (toggleSlate(m.id), slateLabel()));
+  $("#slateBtn").addEventListener("click", () => (toggleSlate(m.id), slateLabel(), toast(slateIds().includes(m.id) ? "Added to your slate" : "Removed from your slate")));
   slateLabel();
+  const big = view.querySelector(".big");
+  if (big && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver(([e]) => $("#mbar")?.classList.toggle("show", !e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(big);
+  }
   renderAi(m, s);
   mountChart(m);
   mountBook(m);
@@ -311,7 +342,7 @@ function renderAi(m, s) {
 
 function trapTag(t) {
   if (!t || !t.count) return `<span class="tag">Trap score 0</span>`;
-  return `<span class="tag ${t.verdict === "high" ? "no" : t.verdict === "caution" ? "amber" : ""}" title="Each high trap adds 38, medium 22, low 10 (max 98)">Trap score ${t.score} · ${t.verdict === "high" ? "high dispute risk" : t.verdict === "caution" ? "read first" : "clean"}</span>`;
+  return `<span class="tag ${t.verdict === "high" ? "no" : t.verdict === "caution" ? "amber" : ""}" title="Each high trap adds 38, medium 22, low 10 (max 98)">Trap score ${t.score} · ${t.verdict === "high" ? "high dispute risk" : t.verdict === "caution" ? "read first" : "clean"}</span>${tip("trap")}`;
 }
 
 // Crowd price → four signals → our price, as a waterfall.
@@ -362,11 +393,11 @@ async function viewSlate() {
     store.set("bankroll", b);
     store.set("slateCap", c);
     const ids = slateIds();
-    $("#sSrc").innerHTML = ids.length ? `${ids.length} picks you added · <a class="link" href="#" id="sClear">clear</a>` : "Showing the 8 strongest live gaps, one per event. Add your own from any market page.";
+    ($("#sSrc") || {}).innerHTML = ids.length ? `${ids.length} picks you added · <a class="link" href="#" id="sClear">clear</a>` : "Showing the 8 strongest live gaps, one per event. Add your own from any market page.";
     $("#sClear")?.addEventListener("click", (e) => (e.preventDefault(), store.set("slate", []), run()));
     try {
       const d = await api(`/api/slate?bankroll=${b}&cap=${c / 100}${ids.length ? `&ids=${ids.join(",")}` : ""}`);
-      $("#slateOut").innerHTML = `
+      ($("#slateOut") || {}).innerHTML = `
         <div class="stats four">
           <div class="stat"><b>${dollars(d.total)}</b><span>in play (${pct(d.totalPct)} of bankroll)</span></div>
           <div class="stat"><b>${dollars(d.reserve)}</b><span>kept in cash</span></div>
@@ -374,12 +405,13 @@ async function viewSlate() {
           <div class="stat"><b>${d.legs.length}</b><span>picks${d.capped ? " · scaled down to your cap" : ""}</span></div>
         </div>
         ${d.legs.length ? `<div class="ytable slate">
-          <div class="yrow yh"><span>Market</span><span>Side</span><span>Entry</span><span>Win chance</span><span>Kelly ¼</span><span>Topic shrink</span><span>Final</span><span>Stake</span><span>Expected</span></div>
+          <div class="yrow yh"><span>Market</span><span>Side</span><span>Entry</span><span>Win chance</span><span>Kelly ¼ ${tip("kelly")}</span><span>Topic shrink ${tip("shrink")}</span><span>Final</span><span>Stake</span><span>Expected</span></div>
           ${d.legs.map((l) => `<a class="yrow" href="#/m/${l.id}"><span class="ym"><b>${esc(l.question)}</b><small>${esc(l.domain?.label || "")} · ${MODEL_TAG[l.model] || ""}</small></span>
             <span><span class="tag ${l.side === "YES" ? "yes" : "no"}">${l.side}</span></span><span class="mono">${cents(l.entry)}</span><span class="mono">${pct(l.winProb)}</span><span class="mono">${pct(l.rawPct, 2)}</span><span class="mono">×${l.haircut.toFixed(2)}</span><span class="mono">${pct(l.pct, 2)}</span><b class="mono">${dollars(l.usd)}</b><span class="mono up">+${dollars(l.expectedUsd)}</span></a>`).join("")}
-        </div>` : `<div class="empty">No picks with an edge right now.</div>`}`;
+        </div>` : `<div class="empty">No picks with an edge right now.</div>`}
+        ${srcNote(SRC.scan + " Sizes assume our odds are right; an edge is not a guarantee.")}`;
     } catch (e) {
-      $("#slateOut").innerHTML = errorBox(e);
+      ($("#slateOut") || {}).innerHTML = errorBox(e);
     }
   };
   $("#sBank").addEventListener("change", run);
@@ -558,7 +590,7 @@ async function viewRecord() {
     const h = $("#sealHour").value;
     if (!h) return;
     detail = await api(`/api/seals/${h}`);
-    $("#sealLeaf").innerHTML = detail.leaves.map((l, i) => `<option value="${i}">${esc(l.question.slice(0, 70))} · ${(l.fairBps / 100).toFixed(1)}%</option>`).join("");
+    ($("#sealLeaf") || {}).innerHTML = detail.leaves.map((l, i) => `<option value="${i}">${esc(l.question.slice(0, 70))} · ${(l.fairBps / 100).toFixed(1)}%</option>`).join("");
     $("#verifyOut").textContent = "";
   };
   const verify = (tamper) => {
@@ -571,7 +603,7 @@ async function viewRecord() {
     const leafHash = h;
     for (const p of l.proof) h = BigInt(h) < BigInt(p) ? E.keccak256(E.concat([h, p])) : E.keccak256(E.concat([p, h]));
     const ok = h.toLowerCase() === detail.root.toLowerCase();
-    $("#verifyOut").innerHTML = `<p>Forecast hashed: <b class="mono">${(fair / 100).toFixed(2)}% YES</b> vs market ${(l.crowdBps / 100).toFixed(2)}%</p>
+    ($("#verifyOut") || {}).innerHTML = `<p>Forecast hashed: <b class="mono">${(fair / 100).toFixed(2)}% YES</b> vs market ${(l.crowdBps / 100).toFixed(2)}%</p>
       <p class="mono" style="word-break:break-all">leaf ${leafHash}<br>→ ${l.proof.length} proof steps → ${h}</p>
       <p class="${ok ? "ok" : "bad"}">${ok ? "✓ Matches the sealed root. This forecast was recorded exactly as shown." : "✗ Does not match the sealed root. Any edit, even one point, breaks the seal."}</p>`;
   };
@@ -694,7 +726,7 @@ curl ${origin}/api/seals</pre></div>
     try {
       const b = await api("/api/burns");
       $("#burnMin").textContent = b.min.toLocaleString("en-US");
-      $("#burnList").innerHTML = b.recent.length ? `<dl class="kv" style="margin-top:14px">${b.recent.slice(0, 6).map((x) => `<dt class="mono">${x.burner.slice(0, 6)}…${x.burner.slice(-4)}</dt><dd>${Math.round(x.amount).toLocaleString("en-US")} burned · ${ago(x.at)}</dd>`).join("")}</dl>` : "";
+      ($("#burnList") || {}).innerHTML = b.recent.length ? `<dl class="kv" style="margin-top:14px">${b.recent.slice(0, 6).map((x) => `<dt class="mono">${x.burner.slice(0, 6)}…${x.burner.slice(-4)}</dt><dd>${Math.round(x.amount).toLocaleString("en-US")} burned · ${ago(x.at)}</dd>`).join("")}</dl>` : "";
     } catch {}
   };
   $("#burnForm").addEventListener("submit", async (e) => {
@@ -743,6 +775,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   e.stopPropagation();
   const on = toggleWatch(b.dataset.star, b.dataset.price === "" ? null : Number(b.dataset.price));
+  toast(on ? "Added to your watchlist" : "Removed from your watchlist");
   b.classList.toggle("on", on);
   b.setAttribute("aria-pressed", String(on));
   b.title = on ? "Remove from watchlist" : "Add to watchlist";
@@ -827,10 +860,10 @@ async function mountChart(m) {
     drawChart($("#chartBox"), pts, m.fair ?? m.ai?.probability ?? null);
     if (pts.length > 1) {
       const d = pts[pts.length - 1].p - pts[0].p;
-      $("#chartNote").innerHTML = `YES moved <b class="mono ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${(d * 100).toFixed(1)} pts</b> over this window, from ${pct(pts[0].p)} to ${pct(pts[pts.length - 1].p)}.${m.fair != null ? " Dashed line: Vernier now." : ""}`;
+      ($("#chartNote") || {}).innerHTML = `YES moved <b class="mono ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${(d * 100).toFixed(1)} pts</b> over this window, from ${pct(pts[0].p)} to ${pct(pts[pts.length - 1].p)}.${m.fair != null ? " Dashed line: Vernier now." : ""}`;
     }
   } catch (e) {
-    $("#chartBox").innerHTML = errorBox(e);
+    ($("#chartBox") || {}).innerHTML = errorBox(e);
   }
 }
 
@@ -876,7 +909,7 @@ async function mountBook(m) {
     const win = m.fair == null ? null : side === "YES" ? m.fair : 1 - m.fair;
     const edge = win != null && r.avg != null ? win - r.avg : null;
     const depthUsd = lv.reduce((s, l) => s + l.price * l.size, 0);
-    $("#fillOut").innerHTML = r.avg == null
+    ($("#fillOut") || {}).innerHTML = r.avg == null
       ? `<div class="action none">Nobody is selling ${side} right now.</div>`
       : `<div class="fill-grid">
           <div><small>Average price</small><b>${cents(r.avg)}</b></div>
@@ -891,7 +924,7 @@ async function mountBook(m) {
     const asks = yesLv.slice(0, 6).reverse(), bids = bk.bids.slice(0, 6);
     const maxUsd = Math.max(1, ...asks.concat(bids).map((l) => l.price * l.size));
     const row = (l, cls) => `<div class="lvl ${cls}"><span class="mono">${cents(l.price)}</span><span class="bar"><i style="width:${Math.max(2, ((l.price * l.size) / maxUsd) * 100)}%"></i></span><span class="mono">${usd(l.price * l.size)}</span></div>`;
-    $("#depth").innerHTML = `<div class="lvl hd"><span>YES price</span><span></span><span>Size</span></div>${asks.map((l) => row(l, "ask")).join("")}
+    ($("#depth") || {}).innerHTML = `<div class="lvl hd"><span>YES price</span><span></span><span>Size</span></div>${asks.map((l) => row(l, "ask")).join("")}
       <div class="mid"><span>Spread ${cents((yesLv[0]?.price ?? 0) - (bk.bids[0]?.price ?? 0))}</span><span>Sellers above · buyers below</span></div>${bids.map((l) => row(l, "bid")).join("")}`;
   };
   $("#fillSide").addEventListener("click", (e) => {
@@ -966,7 +999,7 @@ async function viewYield() {
     </section>
     <div class="explain">
       <div><b>Return</b>What you make if it resolves your way: $1 minus the price, divided by the price.</div>
-      <div><b>Per year</b>The same return scaled to a year, so a 1% gain in 3 days compares fairly with 5% in 3 months.</div>
+      <div><b>Per year ${tip("apr")}</b>The same return scaled to a year, so a 1% gain in 3 days compares fairly with 5% in 3 months.</div>
       <div><b>Check</b>Rule alerts and oracle disputes are the real risk. Where we model the market, we also show whether our odds agree.</div>
     </div>
     <div class="toolbar" id="yTools">
@@ -982,7 +1015,7 @@ async function viewYield() {
     const list = rows
       .filter((r) => r.daysLeft >= lo && r.daysLeft < hi && r.price >= f.min && (!f.hideRisk || (r.risk !== "high" && r.risk !== "medium")))
       .sort((a, b) => (sameDay ? b.ret - a.ret : b.apr - a.apr));
-    $("#yList").innerHTML = list.length
+    ($("#yList") || {}).innerHTML = list.length
       ? `<div class="ytable"><div class="yrow yh"><span>Market</span><span>Buy</span><span class="r">Price</span><span class="r">Return</span><span class="r">${sameDay ? "Per day" : "Per year"}</span><span class="r">Closes in</span><span class="r">Depth</span><span>Check</span></div>
         ${list.slice(0, 80).map((r) => `<a class="yrow" href="#/m/${r.id}">
           <span class="ym"><b>${esc(r.label ? `${r.eventTitle} · ${r.label}` : r.question)}</b>${r.holdingRewards ? `<small>+4% a year holding reward included</small>` : ""}</span>
@@ -1037,19 +1070,19 @@ async function viewFlow() {
     try {
       const d = await api(`/api/flow?min=${store.get("flowMin", 5000)}`);
       $("#fStamp") && ($("#fStamp").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · refreshes every 45 s`);
-      $("#fTrades").innerHTML = d.trades.length
+      ($("#fTrades") || {}).innerHTML = d.trades.length
         ? `<div class="flist">${d.trades.slice(0, 60).map((t) => `<div class="frow">
             <div class="f1">${t.id ? `<a href="#/m/${t.id}">${esc(t.title)}</a>` : `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)} ↗</a>`}<b class="mono">${usd(t.usd)}</b></div>
             <div class="f2"><span class="${leanCls(t)}">${tradeVerb(t)} at ${cents(t.price)}</span>${t.model ? `<span class="tag ${t.model === "with" ? "yes" : "no"}">${t.model === "with" ? "Agrees with Vernier" : "Against Vernier"}</span>` : ""}<span class="grow"></span><a href="${profile(t.wallet)}" target="_blank" rel="noopener" class="t-who">${esc(t.name)}</a><span class="t-when">${sinceT(t.t)}</span></div></div>`).join("")}</div>`
         : `<div class="empty slim">No trade this large in the recent feed.</div>`;
-      $("#fMarkets").innerHTML = d.markets.map((g) => {
+      ($("#fMarkets") || {}).innerHTML = d.markets.map((g) => {
         const share = g.total ? g.toFirst / g.total : 0.5;
         return `<div class="fm">${g.id ? `<a href="#/m/${g.id}">${esc(g.title)}</a>` : `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.title)} ↗</a>`}
           <div class="lean-bar"><i style="width:${share * 100}%"></i></div><div class="lean-lbl"><span>${usd(g.toFirst)} ${esc(g.first || "Yes")}</span><span>${g.toSecond ? `${usd(g.toSecond)} ${esc(g.second || "No")}` : "nothing the other way"}</span></div></div>`;
       }).join("") || `<p class="sub">Nothing yet.</p>`;
-      $("#fMovers").innerHTML = d.movers.slice(0, 12).map((x) => `<a class="sib" href="#/m/${x.id}"><span>${esc(x.question)}</span><span class="mono ${x.change1d > 0 ? "up" : "down"}">${x.change1d > 0 ? "+" : ""}${(x.change1d * 100).toFixed(1)}</span></a>`).join("") || `<p class="sub">Quiet day so far.</p>`;
+      ($("#fMovers") || {}).innerHTML = d.movers.slice(0, 12).map((x) => `<a class="sib" href="#/m/${x.id}"><span>${esc(x.question)}</span><span class="mono ${x.change1d > 0 ? "up" : "down"}">${x.change1d > 0 ? "+" : ""}${(x.change1d * 100).toFixed(1)}</span></a>`).join("") || `<p class="sub">Quiet day so far.</p>`;
     } catch (e) {
-      $("#fTrades") && ($("#fTrades").innerHTML = errorBox(e));
+      $("#fTrades") && (($("#fTrades") || {}).innerHTML = errorBox(e));
     }
   };
   $("#fTools").addEventListener("click", (e) => {
@@ -1057,7 +1090,7 @@ async function viewFlow() {
     if (!b) return;
     store.set("flowMin", Number(b.dataset.min));
     $("#fTools").querySelectorAll("[data-min]").forEach((x) => x.classList.toggle("on", x === b));
-    $("#fTrades").innerHTML = `<div class="loading">Loading trades…</div>`;
+    ($("#fTrades") || {}).innerHTML = `<div class="loading">Loading trades…</div>`;
     load();
   });
   await load();
@@ -1078,7 +1111,7 @@ async function viewWatch() {
   if (!ids.length) return;
   try {
     const rows = await api(`/api/watch?ids=${ids.map(encodeURIComponent).join(",")}`);
-    $("#wList").innerHTML = `<div class="ytable"><div class="yrow wr yh"><span>Market</span><span class="r">YES now</span><span class="r">Since added</span><span class="r">Vernier</span><span class="r">Worth / share</span><span class="r">Closes in</span><span></span></div>
+    ($("#wList") || {}).innerHTML = `<div class="ytable"><div class="yrow wr yh"><span>Market</span><span class="r">YES now</span><span class="r">Since added</span><span class="r">Vernier</span><span class="r">Worth / share</span><span class="r">Closes in</span><span></span></div>
       ${rows.map((r) => {
         const saved = w[r.id];
         if (!r.live) return `<div class="yrow wr"><span class="ym"><b>Market ${esc(r.id)}</b><small>Closed or no longer in the live scan</small></span><span></span><span></span><span></span><span></span><span></span><span>${starBtn(r.id, null)}</span></div>`;
@@ -1112,7 +1145,7 @@ async function viewWatch() {
       })
     );
   } catch (e) {
-    $("#wList").innerHTML = errorBox(e);
+    ($("#wList") || {}).innerHTML = errorBox(e);
   }
 }
 
@@ -1162,7 +1195,7 @@ async function viewRewards() {
       <p class="lede">Polymarket pays a daily pool on these markets to whoever keeps limit orders resting near the middle price. Orders must be within the max distance from the middle and at least the minimum size. Quoting both sides earns more, and outside 10–90¢ only two-sided quotes count.</p>${yieldTabs("rewards")}
     </section>
     <div class="explain">
-      <div><b>Daily pool</b>USDC shared each day among qualifying makers in that market, paid at midnight UTC.</div>
+      <div><b>Daily pool ${tip("pool")}</b>USDC shared each day among qualifying makers in that market, paid at midnight UTC.</div>
       <div><b>Pool per $1K of book</b>The daily pool divided by the orders already resting there. Higher means fewer makers splitting it; a rough guide, not a promise.</div>
       <div><b>Fits now</b>Whether today's best bid and ask already sit inside the reward band. If not, your own quotes can be the tightest.</div>
     </div>
@@ -1173,6 +1206,7 @@ async function viewRewards() {
     <section class="head" style="margin-top:56px"><h2 class="h2">Holding rewards: ${pct(d.holdApr, 0)} a year</h2>
       <p class="lede">On these markets Polymarket pays a yearly reward on the value of the shares you hold, accrued hourly and paid daily. The rate is set by Polymarket and can change. It stacks on top of any profit at resolution.</p>
     </section>
+    ${srcNote(SRC.scan + " Reward terms are set by Polymarket and can change.")}
     ${d.holding.length ? `<div class="list hold">${d.holding.slice(0, 60).map((r) => `<a class="sib" href="#/m/${r.id}"><span>${esc(r.question)}</span><span class="mono">${pct(r.yes)} · ${timeLeft(r.daysLeft)}</span></a>`).join("")}</div>` : `<div class="empty">No holding-reward markets in the live scan right now.</div>`}`;
 }
 
@@ -1188,13 +1222,14 @@ async function viewSettling() {
       <h1>${title("Finished, but not paid yet.", "The last cents live here.")}</h1>
       <p class="lede">Markets past their end date or with a result proposed on the UMA oracle. Once a result is proposed there is a challenge window; if nobody disputes, it pays out. The leading side often still trades a few cents under $1. Disputed results take longer and can flip, so treat those as real risk.</p>${yieldTabs("settling")}
     </section>
-    ${rows.error ? errorBox(rows.error) : rows.length ? `<div class="ytable st"><div class="yrow yh"><span>Market</span><span>Status</span><span class="r">YES now</span><span>Leader</span><span class="r">Leader costs</span><span class="r">Left on table</span><span class="r">Ended</span></div>
+    ${rows.error ? errorBox(rows.error) : rows.length ? `<div class="ytable st"><div class="yrow yh"><span>Market</span><span>Status</span><span class="r">YES now</span><span>Leader</span><span class="r">Leader costs</span><span class="r">Left on table ${tip("leftover")}</span><span class="r">Ended</span></div>
       ${rows.map((r) => {
         const [t, c] = label(r);
         return `<a class="yrow" href="#/m/${r.id}"><span class="ym"><b>${esc(r.question)}</b><small>${esc(r.domain?.label || "")}${r.acceptingOrders ? "" : " · order book closed"}</small></span>
           <span><span class="tag ${c}">${esc(t)}</span></span><span class="r mono">${pct(r.yes)}</span><span><span class="tag ${r.leader === "YES" ? "yes" : "no"}">${r.leader}</span></span>
           <span class="r mono">${cents(r.leaderPrice)}</span><span class="r mono ${r.leftOver >= 0.01 ? "up" : ""}">${r.leftOver == null ? "–" : cents(Math.max(0, r.leftOver))}</span><span class="r mono">${r.endedAgo != null ? `${timeLeft(r.endedAgo)} ago` : "–"}</span></a>`;
-      }).join("")}</div>` : `<div class="empty">Nothing is waiting on a result right now.</div>`}`;
+      }).join("")}</div>` : `<div class="empty">Nothing is waiting on a result right now.</div>`}
+    ${srcNote(SRC.scan + " Oracle status from UMA via Polymarket.")}`;
 }
 
 /* ---------- traders & wallets ---------- */
@@ -1218,7 +1253,8 @@ async function viewTraders() {
       <span class="spacer"></span>
       <div class="seg mini">${[["pnl", "By profit"], ["volume", "By volume"]].map(([k, l]) => `<button class="${f.sort === k ? "on" : ""}" data-sort="${k}">${l}</button>`).join("")}</div>
     </div>
-    <div class="flow"><div class="panel" id="lb"><div class="loading">Loading the leaderboard…</div></div><div class="panel" id="wins"><div class="loading">Loading big wins…</div></div></div>`;
+    <div class="flow"><div class="panel" id="lb"><div class="loading">Loading the leaderboard…</div></div><div class="panel" id="wins"><div class="loading">Loading big wins…</div></div></div>
+    ${srcNote(SRC.data)}`;
   $("#walletSearch").addEventListener("submit", (e) => {
     e.preventDefault();
     const a = $("#wq").value.trim();
@@ -1235,17 +1271,17 @@ async function viewTraders() {
   });
   api(`/api/traders?period=${f.period}&category=${f.category}&sort=${f.sort}`)
     .then((rows) => {
-      $("#lb").innerHTML = `<h3>Leaderboard · ${PERIOD_L[f.period]} · ${CAT_L[f.category]}</h3><p class="sub">Profit and volume over the period. Return is profit divided by volume traded: high return on low volume often means a few big bets, not a repeatable edge.</p>
+      ($("#lb") || {}).innerHTML = `<h3>Leaderboard · ${PERIOD_L[f.period]} · ${CAT_L[f.category]}</h3><p class="sub">Profit and volume over the period. Return is profit divided by volume traded: high return on low volume often means a few big bets, not a repeatable edge.</p>
         <div class="ytable lbt"><div class="yrow yh"><span>#</span><span>Trader</span><span class="r">Profit</span><span class="r">Volume</span><span class="r">Return</span></div>
         ${rows.map((r) => `<a class="yrow" href="#/wallet/${r.wallet}"><span class="mono">${r.rank}</span><span class="ym"><b>${esc(r.name)}${r.verified ? " ✓" : ""}</b><small class="mono">${r.wallet.slice(0, 6)}…${r.wallet.slice(-4)}</small></span><b class="r mono ${r.pnl >= 0 ? "up" : "down"}">${r.pnl >= 0 ? "+" : "−"}${usd(Math.abs(r.pnl))}</b><span class="r mono">${usd(r.volume)}</span><span class="r mono">${r.roi == null ? "–" : pct(r.roi)}</span></a>`).join("")}</div>`;
     })
-    .catch((e) => ($("#lb").innerHTML = errorBox(e)));
+    .catch((e) => (($("#lb") || {}).innerHTML = errorBox(e)));
   api(`/api/wins?period=${f.period === "day" ? "week" : f.period}&category=${f.category}`)
     .then((rows) => {
-      $("#wins").innerHTML = `<h3>Biggest single wins</h3><p class="sub">Largest profits on one market that resolved ${f.period === "all" ? "ever" : f.period === "month" ? "this month" : "this week"}.</p>
+      ($("#wins") || {}).innerHTML = `<h3>Biggest single wins</h3><p class="sub">Largest profits on one market that resolved ${f.period === "all" ? "ever" : f.period === "month" ? "this month" : "this week"}.</p>
         ${rows.map((r) => `<div class="fm"><a href="#/wallet/${r.wallet}">${esc(r.name)}</a><div class="f2"><span class="grow">${esc(r.title)}</span><b class="mono up">+${usd(r.pnl)}</b></div><div class="f2 sub"><span>Staked ${usd(r.staked)} → paid ${usd(r.paid)}${r.multiple ? ` (${r.multiple.toFixed(1)}×)` : ""}</span></div></div>`).join("") || `<p class="sub">No resolved wins in this window.</p>`}`;
     })
-    .catch((e) => ($("#wins").innerHTML = errorBox(e)));
+    .catch((e) => (($("#wins") || {}).innerHTML = errorBox(e)));
 }
 
 function pnlChart(series) {
@@ -1276,7 +1312,7 @@ async function viewWallet(addr) {
   const signed = (x) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x))}`;
   const holdTag = (p) => (p.holdEdge == null ? `<span class="tag">Not priced</span>` : p.holdEdge >= 0.02 ? `<span class="tag yes" title="Vernier gives this side ${pct(p.vernierWin)} vs a price of ${cents(p.price)}">Hold · +${cents(p.holdEdge)}</span>` : p.holdEdge <= -0.02 ? `<span class="tag no" title="Vernier gives this side ${pct(p.vernierWin)} vs a price of ${cents(p.price)}">Sell · ${cents(p.holdEdge)}</span>` : `<span class="tag">Fair</span>`);
   view.innerHTML = `
-    <section class="head"><p class="crumb"><a href="#/traders">← Traders</a><span>·</span><a class="link" href="${profile(d.wallet)}" target="_blank" rel="noopener">Polymarket profile ↗</a></p>
+    <section class="head"><p class="crumb"><a href="#/traders">← Traders</a><span>·</span><a class="link" href="${profile(d.wallet)}" target="_blank" rel="noopener">Polymarket profile ↗</a><span>·</span><button class="addr mono" data-copy="${d.wallet}" data-msg="Address copied" title="Copy address">${d.wallet.slice(0, 6)}…${d.wallet.slice(-4)} ⧉</button></p>
       <h1>${title(esc(d.name), `${signed(P.total)} all time.`)}</h1>
       <p class="lede">${d.monthRank ? `#${d.monthRank} by profit this month. ` : ""}${d.trades.toLocaleString("en-US")} trades since ${d.joined ? new Date(d.joined * 1000).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "–"}. Every open position below is checked against Vernier's own price.</p>
       <div class="head-act"><button class="btn" id="mineBtn">${mine ? "✓ Saved as my wallet" : "Save as my wallet"}</button></div>
@@ -1291,7 +1327,7 @@ async function viewWallet(addr) {
     <div class="detail">
       <div>
         <div class="panel"><h3>Open positions</h3><p class="sub">Hold means Vernier gives that side a higher chance than today's price by 2¢ or more; Sell means lower. ${d.endingSoon ? `${d.endingSoon} close within 3 days.` : ""}</p>
-          ${d.positions.length ? `<div class="ytable pos"><div class="yrow yh"><span>Market</span><span>Side</span><span class="r">Paid</span><span class="r">Now</span><span class="r">Value</span><span class="r">Profit</span><span>Vernier</span></div>
+          ${d.positions.length ? `<div class="ytable pos"><div class="yrow yh"><span>Market</span><span>Side</span><span class="r">Paid</span><span class="r">Now</span><span class="r">Value</span><span class="r">Profit</span><span>Vernier ${tip("holdEdge")}</span></div>
           ${d.positions.slice(0, 120).map((p) => `<a class="yrow" href="${p.marketId ? `#/m/${p.marketId}` : esc(p.url)}" ${p.marketId ? "" : `target="_blank" rel="noopener"`}><span class="ym"><b>${esc(p.title)}</b><small>${Math.round(p.shares).toLocaleString("en-US")} shares${p.end ? ` · ends ${esc(p.end.slice(0, 10))}` : ""}</small></span><span><span class="tag ${p.outcomeIndex === 0 ? "yes" : "no"}">${esc(p.outcome)}</span></span><span class="r mono">${cents(p.avgPrice)}</span><span class="r mono">${cents(p.price)}</span><span class="r mono">${usd(p.value)}</span><span class="r mono ${p.pnl >= 0 ? "up" : "down"}">${signed(p.pnl)}</span><span>${holdTag(p)}</span></a>`).join("")}</div>` : `<div class="empty slim">No open positions.</div>`}
         </div>
       </div>
@@ -1303,8 +1339,11 @@ async function viewWallet(addr) {
         ${d.redeemable.length ? `<div class="panel"><h3>Ready to claim</h3>${d.redeemable.slice(0, 20).map((p) => `<div class="sib"><span>${esc(p.title)} · ${esc(p.outcome)}</span><span class="mono">${dollars(p.value)}</span></div>`).join("")}</div>` : ""}
       </div>
     </div>`;
+  document.title = `${d.name} · Wallet · Vernier`;
+  view.insertAdjacentHTML("beforeend", srcNote(SRC.data + " Vernier columns use our own prices."));
   $("#mineBtn").addEventListener("click", () => {
     store.set("myWallet", mine ? "" : d.wallet);
+    toast(mine ? "Removed as your wallet" : "Saved as your wallet");
     viewWallet(addr);
   });
 }
@@ -1435,9 +1474,9 @@ async function viewHome() {
 
   api("/api/board?gaps=1&limit=3")
     .then((rows) => {
-      $("#topGaps").innerHTML = rows.length ? rows.map(marketCard).join("") : `<div class="empty" style="grid-column:1/-1">No market is off by more than the trading cost right now. The board refreshes every 3 minutes.</div>`;
+      ($("#topGaps") || {}).innerHTML = rows.length ? rows.map(marketCard).join("") : `<div class="empty" style="grid-column:1/-1">No market is off by more than the trading cost right now. The board refreshes every 3 minutes.</div>`;
     })
-    .catch((e) => ($("#topGaps").innerHTML = errorBox(e)));
+    .catch((e) => (($("#topGaps") || {}).innerHTML = errorBox(e)));
   api("/api/record")
     .then((r) => {
       const f = (v) => (v == null ? "–" : v.toFixed(3));
@@ -1446,6 +1485,240 @@ async function viewHome() {
       cells[3].innerHTML = `<b>${r.settled ? `${f(r.modelBrier)}<span style="font-size:.5em;color:var(--soft)"> / ${f(r.crowdBrier)}</span>` : "–"}</b><span>our Brier / market Brier (lower wins)</span>`;
     })
     .catch(() => {});
+}
+
+/* ---------- live status ---------- */
+
+function renderLive() {
+  const el = $("#live");
+  if (!el) return;
+  const s = summary;
+  const age = s?.scannedAt ? (Date.now() - s.scannedAt) / 1000 : null;
+  const state = !s ? "off" : s.error && age != null && age > 420 ? "late" : age == null ? "off" : age > 420 ? "late" : "ok";
+  el.className = `live ${state}`;
+  el.querySelector("span").textContent = state === "off" ? "Connecting…" : state === "late" ? `Data delayed · ${ago(s.scannedAt)}` : `Live · ${age < 60 ? `${Math.round(age)}s` : `${Math.round(age / 60)} min`} ago`;
+  el.title = s?.scannedAt ? `Last full scan of ${s.markets?.toLocaleString() ?? "–"} markets at ${new Date(s.scannedAt).toLocaleTimeString()}. Prices refresh every 3 minutes.` : "Waiting for the first market scan";
+}
+setInterval(renderLive, 1000);
+
+function flashNum(el, txt, up) {
+  el.textContent = txt;
+  el.classList.remove("flash-up", "flash-down");
+  void el.offsetWidth;
+  el.classList.add(up ? "flash-up" : "flash-down");
+}
+
+/* ---------- toasts ---------- */
+
+function toast(msg) {
+  const box = $("#toasts");
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = msg;
+  box.appendChild(t);
+  requestAnimationFrame(() => t.classList.add("in"));
+  setTimeout(() => (t.classList.remove("in"), setTimeout(() => t.remove(), 300)), 2400);
+}
+
+/* ---------- glossary tooltips and source notes ---------- */
+
+const GLOSS = {
+  edge: "Our probability minus the price you would pay. +5¢ means each $1 share is worth 5¢ more than it costs, if our odds are right.",
+  spread: "The gap between the best price to buy (ask) and to sell (bid). Crossing it is the cost of trading right away.",
+  kelly: "Quarter-Kelly: a quarter of the bet size that grows a bankroll fastest when the odds are right. Smaller, steadier, and safer when the odds are a bit off.",
+  shrink: "Picks on the same topic tend to win or lose together, so each is cut by 1 ÷ √(how many share that topic).",
+  trap: "0 to 98. Each high-risk trap in the rules or the order book adds 38, medium 22, low 10.",
+  depth: "Dollars of orders resting in the book. Thin books move a lot when you trade.",
+  apr: "The return scaled to a year, so a 1% gain in 3 days compares fairly with 5% in 3 months.",
+  model: "Price model: crypto price markets from the live coin price and volatility. Order-book: the crowd price corrected by four capped signals. AI panel: a researched three-role read.",
+  confidence: "How much we trust the calibrated price: higher with a deeper book and tighter spread.",
+  pool: "USDC shared each day among makers whose resting orders qualify in that market.",
+  leftover: "What the leading side still costs below $1. Small, but it is what you earn if the proposed result stands.",
+  holdEdge: "Vernier's chance for that side minus today's price. Hold when we rate it 2¢ or more above the price, Sell when 2¢ or more below.",
+};
+const tip = (k) => `<button type="button" class="tip" aria-label="What is this?" data-tip="${esc(GLOSS[k] || k)}">i</button>`;
+const srcNote = (t) => `<p class="srcnote">${t}</p>`;
+const SRC = {
+  scan: "Source: Polymarket Gamma markets and order books, scanned every 3 minutes. Crypto spot from Coinbase.",
+  book: "Source: live Polymarket CLOB order book, refreshed every 15 seconds.",
+  data: "Source: Polymarket Data API (public), cached up to 5 minutes.",
+  chain: "Source: Robinhood Chain (4663), read directly. Nothing to sign.",
+};
+
+/* ---------- tables: sort, sticky header, show more; copy buttons ---------- */
+
+const cellNum = (el) => {
+  const t = (el?.textContent || "").trim().replace(/[,\s]/g, "");
+  const m = t.match(/^([+\-−]?)\$?([\d.]+)([KMk]?)/);
+  if (!m) return null;
+  let v = parseFloat(m[2]) * (m[3] === "M" ? 1e6 : /k/i.test(m[3]) ? 1e3 : 1);
+  if (m[1] === "-" || m[1] === "−") v = -v;
+  if (/min$/.test(t)) v /= 1440;
+  else if (/h$|hago$/.test(t)) v /= 24;
+  return v;
+};
+function enhance(root) {
+  root.querySelectorAll(".ytable:not([data-x])").forEach((tb) => {
+    tb.dataset.x = "1";
+    const head = tb.querySelector(".yh");
+    const rows = () => [...tb.children].filter((r) => r.classList.contains("yrow") && !r.classList.contains("yh"));
+    if (head) {
+      [...head.children].forEach((h, i) => {
+        if (!h.textContent.trim() || h.textContent.trim() === "#") return;
+        h.classList.add("sortable");
+        h.tabIndex = 0;
+        h.setAttribute("role", "button");
+        const go = () => {
+          const dir = h.dataset.dir === "desc" ? "asc" : "desc";
+          head.querySelectorAll(".sortable").forEach((x) => delete x.dataset.dir);
+          h.dataset.dir = dir;
+          const list = rows();
+          list.sort((a, b) => {
+            const A = a.children[i], B = b.children[i];
+            const na = cellNum(A), nb = cellNum(B);
+            const c = na != null && nb != null ? na - nb : (A?.textContent || "").localeCompare(B?.textContent || "");
+            return dir === "desc" ? -c : c;
+          });
+          list.forEach((r, k) => (tb.appendChild(r), r.classList.toggle("more-hidden", tb.dataset.open !== "1" && k >= 40)));
+        };
+        h.addEventListener("click", go);
+        h.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+      });
+    }
+    const list = rows();
+    if (list.length > 40) {
+      list.forEach((r, k) => r.classList.toggle("more-hidden", k >= 40));
+      const b = document.createElement("button");
+      b.className = "btn more-btn";
+      b.textContent = `Show all ${list.length}`;
+      b.addEventListener("click", () => {
+        tb.dataset.open = "1";
+        tb.querySelectorAll(".more-hidden").forEach((r) => r.classList.remove("more-hidden"));
+        b.remove();
+      });
+      tb.after(b);
+    }
+  });
+  root.querySelectorAll("pre.code:not([data-x])").forEach((pre) => {
+    pre.dataset.x = "1";
+    const b = document.createElement("button");
+    b.className = "copy";
+    b.textContent = "Copy";
+    b.addEventListener("click", () => copyText(pre.textContent.trim(), "Copied to clipboard"));
+    pre.appendChild(b);
+  });
+}
+function copyText(t, msg = "Copied") {
+  navigator.clipboard?.writeText(t).then(() => toast(msg), () => toast("Copy failed"));
+}
+new MutationObserver(() => enhance(view)).observe(view, { childList: true, subtree: true });
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-copy]");
+  if (c) (e.preventDefault(), copyText(c.dataset.copy, c.dataset.msg || "Copied"));
+});
+
+/* ---------- command palette (⌘K) ---------- */
+
+const PAGES = [
+  ["#/board", "Price gaps", "Where our odds beat the price"], ["#/slate", "Slate", "Size several bets together"], ["#/flow", "Flow", "Large trades and movers"],
+  ["#/yield", "Yield", "Near-certain outcomes per year"], ["#/rewards", "Liquidity rewards", "Markets that pay makers"], ["#/settling", "Settling now", "Finished, not paid yet"],
+  ["#/ladders", "Ladder breaks", "Locked-profit pairs"], ["#/baskets", "Baskets", "Every outcome under $1"], ["#/negrisk", "Outcome sums", "Multi-outcome events vs $1"],
+  ["#/traps", "Trap radar", "Rule and book hazards, scored"], ["#/fineprint", "Fine print", "Rule wording and oracle"], ["#/record", "Track record", "Sealed and scored forecasts"],
+  ["#/traders", "Traders", "Leaderboard and biggest wins"], ["#/watch", "Watchlist", "Your starred markets and alerts"], ["#/method", "How it works", "Method, sources and limits"], ["#/agents", "Agents & API", "MCP, CLI, JSON API, $VERNIER"],
+];
+let kpMarkets = null;
+let kpSel = 0;
+let kpItems = [];
+async function kpLoad() {
+  if (kpMarkets) return;
+  kpMarkets = [];
+  try {
+    kpMarkets = await api("/api/board?limit=200");
+  } catch {}
+  kpRender();
+}
+function kpRender() {
+  const q = $("#kpq").value.trim();
+  const ql = q.toLowerCase();
+  const items = [];
+  if (/^0x[0-9a-fA-F]{40}$/.test(q)) items.push({ h: `#/wallet/${q}`, t: "Check this wallet", d: `${q.slice(0, 8)}…${q.slice(-6)}`, k: "Wallet" });
+  if (/polymarket\.com\//i.test(q)) items.push({ h: `#/find/${encodeURIComponent(q)}`, t: "Read this Polymarket link", d: q.replace(/^https?:\/\//, "").slice(0, 60), k: "Link" });
+  const words = ql.split(/\s+/).filter(Boolean);
+  const match = (str) => words.every((w) => str.toLowerCase().includes(w));
+  for (const [h, t, d] of PAGES) if (!q || match(`${t} ${d}`)) items.push({ h, t, d, k: "Page" });
+  if (q) {
+    for (const m of (kpMarkets || []).filter((m) => match(`${m.question} ${m.eventTitle}`)).slice(0, 8)) items.push({ h: `#/m/${m.id}`, t: m.question, d: `YES ${pct(m.yes)}${m.fair != null ? ` · Vernier ${pct(m.fair)}` : ""}`, k: "Market" });
+    if (!/^0x/.test(q)) items.push({ h: `#/find/${encodeURIComponent(q)}`, t: `Search every live market for “${q}”`, d: "Includes markets outside the board", k: "Search" });
+  }
+  kpItems = items.slice(0, 14);
+  kpSel = Math.min(kpSel, Math.max(0, kpItems.length - 1));
+  ($("#kpl") || {}).innerHTML = kpItems.map((it, i) => `<a class="kp-i ${i === kpSel ? "on" : ""}" href="${esc(it.h)}" role="option" aria-selected="${i === kpSel}"><span class="kp-k">${it.k}</span><span class="kp-t"><b>${esc(it.t)}</b><small>${esc(it.d)}</small></span></a>`).join("") || `<p class="sub" style="padding:14px 16px">Nothing found.</p>`;
+}
+function kpOpen() {
+  $("#kp").hidden = false;
+  $("#kpq").value = "";
+  kpSel = 0;
+  kpRender();
+  kpLoad();
+  setTimeout(() => $("#kpq").focus(), 10);
+}
+function kpClose() {
+  $("#kp").hidden = true;
+}
+$("#kbtn").addEventListener("click", kpOpen);
+$("#kpq").addEventListener("input", () => ((kpSel = 0), kpRender()));
+$("#kp").addEventListener("click", (e) => {
+  if (e.target.id === "kp") kpClose();
+  if (e.target.closest(".kp-i")) kpClose();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    return $("#kp").hidden ? kpOpen() : kpClose();
+  }
+  if ($("#kp").hidden) {
+    if (e.key === "/" && !/input|textarea/i.test(document.activeElement?.tagName || "")) (e.preventDefault(), kpOpen());
+    return;
+  }
+  if (e.key === "Escape") kpClose();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    kpSel = (kpSel + (e.key === "ArrowDown" ? 1 : -1) + kpItems.length) % Math.max(1, kpItems.length);
+    kpRender();
+    $("#kpl .kp-i.on")?.scrollIntoView({ block: "nearest" });
+  }
+  if (e.key === "Enter" && kpItems[kpSel]) {
+    e.preventDefault();
+    location.hash = kpItems[kpSel].h.slice(1);
+    kpClose();
+  }
+});
+
+/* ---------- how it works ---------- */
+
+function viewMethod() {
+  setNav("method");
+  view.innerHTML = `
+    <section class="head"><p class="crumb">How it works</p>
+      <h1>${title("What Vernier does,", "and what it can't.")}</h1>
+      <p class="lede">Every number on this site comes from public data and a method written down on this page. Nothing here is a promise or financial advice: a price gap is a disagreement with the crowd, and the crowd is sometimes right.</p>
+    </section>
+    <div class="method">
+      <nav class="method-toc" aria-label="On this page">${["Data", "Crypto price model", "Order-book signals", "AI panel", "Trade sizing", "Arbitrage", "Risk checks", "Sealed record", "Limits"].map((x, i) => `<a href="#m${i}" data-scroll="m${i}">${String(i + 1).padStart(2, "0")} ${x}</a>`).join("")}</nav>
+      <div class="method-body">
+        <section id="m0"><h3>01 Data</h3><p>Every 3 minutes we read about 2,400 live Polymarket markets (sports excluded) from the Gamma API, with best bid, best ask, volume and depth. Order books, trades, holders and wallets come from Polymarket's CLOB and public Data API. Crypto spot prices and volatility come from Coinbase. Nothing requires a login, and we never hold funds.</p></section>
+        <section id="m1"><h3>02 Crypto price model</h3><p>For markets like “Will Bitcoin reach $100K by Friday”, we compute the chance from the live price, realised volatility over 12 and 300 days, and the time left. “Touch” markets use the chance of hitting the level at any moment; “close” markets use where the price finishes. A 10% weight on violent moves keeps the tails honest.</p></section>
+        <section id="m2"><h3>03 Order-book signals</h3><p>Every other topic gets the crowd price corrected by four signals, each capped so none can move it far: where the live book's middle sits versus the last print (±4.5 pts), the longshot and lock-up bias (−6.5 to +7.5), partial reversal of a sharp 24h move on a busy, thin book (±8.5), and sibling outcomes that should add to 100% (±5.5). We call a trade only when the total move is at least 2.2 points and still worth more than 1¢ after paying half the spread. Markets closing within 6 hours are skipped.</p></section>
+        <section id="m3"><h3>04 AI panel</h3><p>On request, and for the two strongest gaps each hour, three roles read a market in turn: a base-rate analyst who searches the news, a trap devil who reads the rules, and a chief forecaster who gives the final probability and what would prove it wrong. Every figure the analyst quotes is checked against the live market data, and the match rate is shown.</p></section>
+        <section id="m4"><h3>05 Trade sizing</h3><p>Single trades use quarter-Kelly, capped at 10% of the bankroll. A slate sizes up to 8 picks together: each is shrunk by 1 ÷ √k when k picks share a topic, then the whole slate is scaled to your cap (55% by default), and the rest stays in cash. The order-book walk on each market shows the real average price for your size.</p></section>
+        <section id="m5"><h3>06 Arbitrage</h3><p>Ladder breaks: a harder outcome priced above an easier one, so YES on the easier plus NO on the harder costs under $1 and pays at least $1. Baskets and outcome sums: in events where exactly one outcome wins, every YES together should cost $1; when the asks add to less, or the bids to more, there is a locked profit before fees.</p></section>
+        <section id="m6"><h3>07 Risk checks</h3><p>Rule text is scanned for wording that has caught traders before: announcement versus release, judgement-based resolution, exact clock cutoffs, single-exchange candles, first print only, cancellation means NO, and late clarifications. The book adds wide spreads, thin depth, headline churn and long lock-ups. Each market gets a trap score from 0 to 98. UMA oracle proposals and disputes are shown as they happen.</p></section>
+        <section id="m7"><h3>08 Sealed record</h3><p>Each hour every live forecast is hashed into a Merkle tree and its root is stored. When a market settles, the last forecast made at least an hour before close is scored with the Brier score, next to the market price at the same moment. Anyone can check a forecast against its root in the browser on the Track record page.</p></section>
+        <section id="m8"><h3>09 Limits</h3><p>Gamma's best bid and ask can lag the live book by a few cents; market pages show the live book. The order-book signals are rules of thumb about crowd behaviour, not a forecast of the event itself. Fees, rule changes and oracle disputes can turn a gap into a loss. Trade only what you can afford to lose.</p></section>
+        ${srcNote("Independent tool. Not affiliated with Polymarket, Coinbase or Robinhood. Not financial advice.")}
+      </div>
+    </div>`;
+  view.querySelectorAll("[data-scroll]").forEach((a) => a.addEventListener("click", (e) => (e.preventDefault(), document.getElementById(a.dataset.scroll).scrollIntoView({ behavior: "smooth", block: "start" }))));
 }
 
 /* ---------- chrome ---------- */
@@ -1474,8 +1747,11 @@ async function route() {
   if (stopHalftone) (stopHalftone(), (stopHalftone = null));
   clearPageTimer();
   closeSheet();
+  const TITLES = { board: "Price gaps", yield: "Yield", rewards: "Liquidity rewards", settling: "Settling now", flow: "Flow", traders: "Traders", wallet: "Wallet", watch: "Watchlist", ladders: "Ladder breaks", baskets: "Baskets", negrisk: "Outcome sums", slate: "Slate", fineprint: "Fine print", traps: "Trap radar", record: "Track record", agents: "Agents & API", method: "How it works", find: "Search" };
+  document.title = page && TITLES[page] ? `${TITLES[page]} · Vernier` : "Vernier — read the odds before you take them";
   try {
     if (!page) return await viewHome();
+    if (page === "method") return viewMethod();
     if (page === "board") return await viewBoard();
     if (page === "yield") return await viewYield();
     if (page === "flow") return await viewFlow();
@@ -1497,9 +1773,12 @@ async function route() {
     return await viewBoard();
   } catch (e) {
     view.innerHTML = errorBox(e);
+  } finally {
+    const note = { yield: SRC.scan, negrisk: SRC.scan, traps: SRC.scan, ladders: SRC.scan, baskets: SRC.scan, fineprint: SRC.scan, flow: SRC.data + " Large trades refresh every 45 seconds.", record: "Source: Vernier's own hourly Merkle seals, scored against Polymarket results.", agents: SRC.chain, watch: "Your watchlist and alerts stay in this browser. " + SRC.scan }[page];
+    if (note && !view.querySelector(".srcnote")) view.insertAdjacentHTML("beforeend", srcNote(note));
   }
 }
 window.addEventListener("hashchange", route);
 updateWatchCount();
 startAlerts();
-refreshSummary().then(route);
+refreshSummary().then((s) => (renderLive(), route()));
