@@ -248,7 +248,7 @@ async function autoPanel() {
     } catch (e) {
       console.warn("[panel]", e.message.slice(0, 120));
       // An unfunded or rejected key will fail every time; stop spending requests for a day.
-      if (/credit balance|invalid x-api-key|authentication/i.test(e.message)) {
+      if (/credit balance|invalid x-api-key|authentication|unauthorized|forbidden|HTTP 40[13]/i.test(e.message)) {
         panelPausedUntil = Date.now() + 24 * 3_600_000;
         console.warn("[panel] paused 24h: the AI key cannot be used");
         break;

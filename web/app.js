@@ -317,7 +317,7 @@ function renderAi(m, s) {
         ${r.forNo.length ? `<b>For NO</b><ul>${r.forNo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.ruleNotes.length ? `<b>Rules to watch</b><ul>${r.ruleNotes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.facts.length ? `<b>Facts used</b><ul>${r.facts.map((f) => `<li>${esc(f.claim)} ${f.source ? `<a class="src" href="${esc(f.source)}" target="_blank" rel="noopener">source ↗</a>` : ""}</li>`).join("")}</ul>` : ""}
-        <p class="sub">Read ${ago(r.at)} by ${esc(modelName(r.model))}${r.web === false ? ", from the rules and market data only (no web search)" : ", with a live web search"}. ${qc?.total ? `${qc.verified} of ${qc.total} figures the analyst quoted match the live market data (${qc.integrity}%).` : r.priceCheck.checked ? `${r.priceCheck.checked - r.priceCheck.mismatched} of ${r.priceCheck.checked} market prices it quoted match the live data.` : ""}</p>
+        <p class="sub">Read ${ago(r.at)} by ${esc(modelName(r.model))}${r.web === false ? ", from the market's rules, prices and order book" : ", with a live web search"}. ${qc?.total ? `${qc.verified} of ${qc.total} figures the analyst quoted match the live market data (${qc.integrity}%).` : r.priceCheck.checked ? `${r.priceCheck.checked - r.priceCheck.mismatched} of ${r.priceCheck.checked} market prices it quoted match the live data.` : ""}</p>
       </div>`;
     return;
   }
@@ -325,7 +325,7 @@ function renderAi(m, s) {
     el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read the market in turn: a base-rate analyst, a trap devil for the fine print, and a chief forecaster who gives the final probability. Every figure they quote is checked against the live data. The two strongest non-crypto gaps are read automatically each hour; details on the <a href="#/agents">$ODDS page</a>.</p>`;
     return;
   }
-  el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read this market in turn: a base-rate analyst (news search, how often this happens), a trap devil (the fine print), and a chief forecaster who gives the final probability and what would prove it wrong. Takes one to three minutes; you can keep reading the page meanwhile.</p>
+  el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read this market in turn: a base-rate analyst (how often events like this happen), a trap devil (the fine print), and a chief forecaster who gives the final probability and what would prove it wrong. Takes one to three minutes; you can keep reading the page meanwhile.</p>
     <button class="btn dark" id="aiBtn">Run the AI panel</button> <span class="sub" id="aiMsg"></span>`;
   $("#aiBtn").addEventListener("click", async () => {
     const btn = $("#aiBtn");
