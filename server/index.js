@@ -14,6 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(here, "../web");
 const VENDOR = { "/vendor/ethers.js": path.resolve(here, "../node_modules/ethers/dist/ethers.umd.min.js"), "/oddity.js": path.resolve(here, "../bin/oddity.js") };
 const PORT = Number(process.env.PORT || 3630);
+const HOST = process.env.HOST || "127.0.0.1";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json" };
 
 const pendingAi = new Map();
@@ -264,7 +265,7 @@ async function loop() {
   console.log(`[scan] ${s.markets} markets, ${s.modeled} modeled, ${s.gaps} gaps, ${s.ladderBreaks} ladder breaks in ${s.scanMs}ms`);
 }
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`Oddity on http://localhost:${PORT}`);
   loop();
   setInterval(loop, 3 * 60_000);
