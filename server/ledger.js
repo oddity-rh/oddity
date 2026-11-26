@@ -10,19 +10,49 @@ import { fetchMarketsById, settledOutcome } from "./polymarket.js";
 
 const FILE = path.resolve(process.env.ODDITY_DATA || process.env.Vernier_DATA || "data", "ledger.json");
 const coder = AbiCoder.defaultAbiCoder();
+// Each hour's leaves live in their own file, so the in-memory ledger stays small.
+const SEALS = path.join(path.dirname(FILE), "seals");
+const sealFile = (hour) => path.join(SEALS, `${Number(hour)}.json`);
 let db = load();
 
 function load() {
+  let d;
   try {
-    return JSON.parse(fs.readFileSync(FILE, "utf8"));
+    d = JSON.parse(fs.readFileSync(FILE, "utf8"));
   } catch {
     return { epochs: [], forecasts: {} };
   }
+  // One-time move of older ledgers: leaves out to seal files, settled forecasts down to the entry that counts.
+  let moved = 0;
+  for (const e of d.epochs) {
+    if (!e.leaves) continue;
+    fs.mkdirSync(SEALS, { recursive: true });
+    if (!fs.existsSync(sealFile(e.hour))) fs.writeFileSync(sealFile(e.hour), JSON.stringify(e.leaves));
+    delete e.leaves;
+    moved++;
+  }
+  for (const f of Object.values(d.forecasts)) if (f.outcome != null) trimSettled(f);
+  if (moved) {
+    save(d);
+    console.log(`[ledger] moved ${moved} seals to ${SEALS}`);
+  }
+  return d;
 }
-function save() {
+function trimSettled(f) {
+  const e = scoredEntry(f);
+  f.entries = e ? [e] : [];
+}
+function readLeaves(hour) {
+  try {
+    return JSON.parse(fs.readFileSync(sealFile(hour), "utf8"));
+  } catch {
+    return null;
+  }
+}
+function save(d = db) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   const tmp = `${FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.writeFileSync(tmp, JSON.stringify(d));
   fs.renameSync(tmp, FILE);
 }
 
@@ -75,9 +105,12 @@ export async function sealHour(rows) {
   if (!leaves.length) return null;
   const hashes = leaves.map(leafHash);
   const { root } = buildTree(hashes);
-  const epoch = { hour, root, count: leaves.length, leaves, tx: null, sealedAt: Date.now() };
+  fs.mkdirSync(SEALS, { recursive: true });
+  fs.writeFileSync(sealFile(hour), JSON.stringify(leaves));
+  const epoch = { hour, root, count: leaves.length, tx: null, sealedAt: Date.now() };
   db.epochs.unshift(epoch);
   const cutoff = hour - 45 * 86400;
+  for (const e of db.epochs) if (e.hour < cutoff) fs.rmSync(sealFile(e.hour), { force: true });
   db.epochs = db.epochs.filter((e) => e.hour >= cutoff);
   save();
   postOnchain(epoch).catch((e) => console.warn("[ledger] onchain post skipped:", e.message));
@@ -99,14 +132,15 @@ async function postOnchain(epoch) {
 }
 
 export function epochs(limit = 48) {
-  return db.epochs.slice(0, limit).map(({ leaves, ...e }) => e);
+  return db.epochs.slice(0, limit).map((e) => ({ ...e }));
 }
 export function epochDetail(hour) {
   const e = db.epochs.find((x) => x.hour === Number(hour));
-  if (!e) return null;
-  const hashes = e.leaves.map(leafHash);
+  const leaves = e && readLeaves(e.hour);
+  if (!leaves) return null;
+  const hashes = leaves.map(leafHash);
   const { layers, root } = buildTree(hashes);
-  return { ...e, root, leaves: e.leaves.map((l, i) => ({ ...l, hash: hashes[i], proof: proofFor(layers, i) })) };
+  return { ...e, root, leaves: leaves.map((l, i) => ({ ...l, hash: hashes[i], proof: proofFor(layers, i) })) };
 }
 
 export async function settle() {
@@ -120,6 +154,7 @@ export async function settle() {
     if (o == null || !f) continue;
     f.outcome = o;
     f.settledAt = Date.now();
+    trimSettled(f);
     n++;
   }
   if (n) save();

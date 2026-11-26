@@ -166,11 +166,12 @@ export function mountHalftone(canvas, { clearEl } = {}) {
 
   const freeze = Number(new URLSearchParams(location.search).get("ht")); // preview a moment of the loop: ?ht=seconds
   function frame(now, once = false) {
-    const t = Number.isFinite(freeze) && new URLSearchParams(location.search).has("ht") ? freeze : (now - start) / 1000;
+    // The first animation frame can carry a timestamp slightly before start; never let time run negative.
+    const t = Number.isFinite(freeze) && new URLSearchParams(location.search).has("ht") ? Math.max(0, freeze) : Math.max(0, (now - start) / 1000);
     const phase = ((t % LOOP) / LOOP) * 4;
     const seg = Math.floor(phase);
     const mix = smooth(0.45, 1, phase - seg);
-    const fa = FIELDS[seg % 4], fb = FIELDS[(seg + 1) % 4];
+    const fa = FIELDS[((seg % 4) + 4) % 4], fb = FIELDS[(((seg + 1) % 4) + 4) % 4];
     const A = W / H;
     mouse.x += (mouse.tx - mouse.x) * 0.12;
     mouse.y += (mouse.ty - mouse.y) * 0.12;

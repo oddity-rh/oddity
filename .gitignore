@@ -4,3 +4,4 @@ data/*.json
 .env
 .env*
 !.env.example
+data/seals/

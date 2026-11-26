@@ -99,9 +99,22 @@ export async function runAiRead(id, wallet, ip) {
   }
 }
 
+// Endpoints that call Polymarket or the chain on each request. One visitor hammering them
+// could get this server's address throttled for everyone, so each address gets a budget.
+const UPSTREAM = new Set(["/api/market", "/api/history", "/api/book", "/api/trades", "/api/holders", "/api/smart", "/api/traders", "/api/wins", "/api/wallet", "/api/tier", "/api/burns", "/api/flow", "/api/watch"]);
+const hits = new Map();
+function overBudget(ip, perMin = 120) {
+  const now = Date.now();
+  const h = hits.get(ip);
+  if (!h || now - h.start > 60_000) return hits.set(ip, { start: now, n: 1 }), false;
+  if (hits.size > 50_000) hits.clear();
+  return ++h.n > perMin;
+}
+
 async function api(req, res, url) {
   const p = url.pathname;
   const qs = url.searchParams;
+  if (UPSTREAM.has(p) && overBudget(clientIp(req))) return send(res, 429, { error: "Too many requests from your connection. Wait a minute and try again." }, undefined, { "retry-after": "60" });
   if (p === "/api/summary") return send(res, 200, { ...engine.summary(), ai: aiEnabled(), token: token(), ledger: ledger.stats(), error: engine.getState().error });
   if (p === "/api/board") return send(res, 200, engine.board({ domain: qs.get("domain") || "all", model: qs.get("model") || "all", onlyGaps: qs.get("gaps") === "1", limit: clampInt(qs.get("limit"), 1, 200, 80) }));
   if (p === "/api/market") {
@@ -202,6 +215,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/mcp") {
       if (req.method !== "POST") return send(res, 405, { error: "POST JSON-RPC 2.0 to /mcp" });
       const body = await readBody(req);
+      if (body?.method === "tools/call" && overBudget(clientIp(req))) return send(res, 200, { jsonrpc: "2.0", id: body.id ?? null, error: { code: -32029, message: "Too many requests from your connection. Wait a minute and try again." } });
       const out = await handleMcp(body, { ip: clientIp(req), runAiRead });
       return out == null ? send(res, 202, "", "text/plain") : send(res, 200, out);
     }
