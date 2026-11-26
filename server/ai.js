@@ -2,7 +2,7 @@
 // sides, reads the fine print, and returns a probability as JSON.
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = process.env.Vernier_MODEL || "claude-opus-5-5";
+const MODEL = process.env.ODDITY_MODEL || process.env.Vernier_MODEL || "claude-opus-5-5";
 let client = null;
 
 export function aiEnabled() {
@@ -31,7 +31,7 @@ Write everything in plain English a non-trader understands. Finish with one fenc
 function marketBrief(m) {
   const sib = m.sibling?.top?.length ? `Sibling outcomes (YES price): ${m.sibling.top.map((x) => `${x.label} ${(x.yes * 100).toFixed(1)}%`).join("; ")}. Sum ${(m.sibling.sum * 100).toFixed(1)}%.` : "";
   const tr = (m.traps || []).length ? `Detected traps: ${m.traps.map((t) => t.title).join("; ")}` : "";
-  const prior = m.fair != null ? `Vernier ${m.model === "actuarial" ? "order-book" : "price-path"} prior: YES ${(m.fair * 100).toFixed(1)}%` : "";
+  const prior = m.fair != null ? `Oddity ${m.model === "actuarial" ? "order-book" : "price-path"} prior: YES ${(m.fair * 100).toFixed(1)}%` : "";
   return [
     `Question: ${m.question}`,
     m.label ? `Outcome: ${m.label}` : "",

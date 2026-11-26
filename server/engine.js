@@ -472,7 +472,7 @@ export function settling() {
   return out.sort((a, b) => Number(b.disputed) - Number(a.disputed) || (b.volume24h || 0) - (a.volume24h || 0)).slice(0, 150);
 }
 
-// Vernier's YES probability for any live market: the board row if we have one, otherwise the calibrator.
+// Oddity's YES probability for any live market: the board row if we have one, otherwise the calibrator.
 const fairCache = new Map();
 export function fairFor(m) {
   const row = state.board.find((r) => r.id === m.id);

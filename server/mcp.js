@@ -7,12 +7,12 @@ import * as traders from "./traders.js";
 const TOOLS = [
   {
     name: "read_market",
-    description: "Price one Polymarket market: crowd price, Vernier fair probability (price-path model for crypto prices, four order-book signals with a per-signal breakdown for everything else), executable edge after the spread, quarter-Kelly stake, and fine-print flags. Accepts a polymarket.com/event URL, a slug, a market id, or words from the question.",
+    description: "Price one Polymarket market: crowd price, Oddity fair probability (price-path model for crypto prices, four order-book signals with a per-signal breakdown for everything else), executable edge after the spread, quarter-Kelly stake, and fine-print flags. Accepts a polymarket.com/event URL, a slug, a market id, or words from the question.",
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   },
   {
     name: "list_price_gaps",
-    description: "Live markets where the Vernier model disagrees with the order book by more than the cost of trading. Sorted by edge per share.",
+    description: "Live markets where the Oddity model disagrees with the order book by more than the cost of trading. Sorted by edge per share.",
     inputSchema: { type: "object", properties: { domain: { type: "string", enum: ["all", "crypto", "macro", "ai", "world", "politics", "other"] }, limit: { type: "number" } } },
   },
   {
@@ -33,31 +33,31 @@ const TOOLS = [
   {
     name: "ai_read",
     description: "Run the three-role AI panel (base-rate analyst with web search, trap devil on the fine print, chief forecaster) on a live market id. Quoted figures are checked against live data. Rate limited per caller.",
-    inputSchema: { type: "object", properties: { marketId: { type: "string" }, wallet: { type: "string", description: "Optional Robinhood Chain address holding $VERNIER for a higher daily limit" } }, required: ["marketId"] },
+    inputSchema: { type: "object", properties: { marketId: { type: "string" }, wallet: { type: "string", description: "Optional Robinhood Chain address holding $ODDS for a higher daily limit" } }, required: ["marketId"] },
   },
   {
     name: "track_record",
-    description: "Settled forecasts scored against outcomes: Vernier Brier score vs the market price at the same moment, calibration buckets, and recent results.",
+    description: "Settled forecasts scored against outcomes: Oddity Brier score vs the market price at the same moment, calibration buckets, and recent results.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "get_seal",
-    description: "Hourly Merkle seal of Vernier forecasts, with every leaf and its proof. Omit hour for the list of recent seals.",
+    description: "Hourly Merkle seal of Oddity forecasts, with every leaf and its proof. Omit hour for the list of recent seals.",
     inputSchema: { type: "object", properties: { hour: { type: "number", description: "Unix seconds at the top of the hour" } } },
   },
   {
     name: "list_yield",
-    description: "Near-certain outcomes (price 90–99.5¢) bought to hold to resolution: return, annualised return, days left, depth, rule alerts, and the Vernier model's probability where modeled. Sorted by annualised return.",
+    description: "Near-certain outcomes (price 90–99.5¢) bought to hold to resolution: return, annualised return, days left, depth, rule alerts, and the Oddity model's probability where modeled. Sorted by annualised return.",
     inputSchema: { type: "object", properties: { minPrice: { type: "number", description: "0.9–0.995, default 0.95" }, maxDays: { type: "number", description: "Only outcomes paying out within this many days" }, limit: { type: "number" } } },
   },
   {
     name: "list_flow",
-    description: "Large trades across all of Polymarket (newest first), the markets drawing the most large-trade money with its direction, and the biggest 24h price moves. Trades in modeled markets say whether they agree with Vernier.",
+    description: "Large trades across all of Polymarket (newest first), the markets drawing the most large-trade money with its direction, and the biggest 24h price moves. Trades in modeled markets say whether they agree with Oddity.",
     inputSchema: { type: "object", properties: { minUsd: { type: "number", enum: [1000, 5000, 25000] }, limit: { type: "number" } } },
   },
   {
     name: "fill_cost",
-    description: "Walk the live order book for one market: average price, shares and price impact for buying a USD amount of YES or NO, and the edge left against Vernier's probability.",
+    description: "Walk the live order book for one market: average price, shares and price impact for buying a USD amount of YES or NO, and the edge left against Oddity's probability.",
     inputSchema: { type: "object", properties: { marketId: { type: "string" }, side: { type: "string", enum: ["YES", "NO"] }, usd: { type: "number" } }, required: ["marketId", "side", "usd"] },
   },
   {
@@ -77,7 +77,7 @@ const TOOLS = [
   },
   {
     name: "check_wallet",
-    description: "Full check of any Polymarket wallet: open value, profit split (trading, unrealised, liquidity rewards, rebates, holding yield, fees), 30-day profit series, winnings waiting to be claimed, and every open position scored against Vernier's price (holdEdge > 0 means Vernier would keep holding).",
+    description: "Full check of any Polymarket wallet: open value, profit split (trading, unrealised, liquidity rewards, rebates, holding yield, fees), 30-day profit series, winnings waiting to be claimed, and every open position scored against Oddity's price (holdEdge > 0 means Oddity would keep holding).",
     inputSchema: { type: "object", properties: { address: { type: "string", description: "Polymarket proxy wallet, 0x…" } }, required: ["address"] },
   },
   {
@@ -148,7 +148,7 @@ async function callTool(name, a, ctx) {
       const avg = shares ? spent / shares : null;
       const row = engine.getState().board.find((r) => r.id === m.id);
       const win = row?.fair == null ? null : side === "YES" ? row.fair : 1 - row.fair;
-      return { marketId: m.id, question: m.question, side, requestedUsd: want, filledUsd: spent, shares, avgPrice: avg, bestPrice: levels[0]?.price ?? null, priceImpact: avg != null && levels[0] ? avg - levels[0].price : null, vernierProbability: win, edgeAfterImpact: win != null && avg != null ? win - avg : null };
+      return { marketId: m.id, question: m.question, side, requestedUsd: want, filledUsd: spent, shares, avgPrice: avg, bestPrice: levels[0]?.price ?? null, priceImpact: avg != null && levels[0] ? avg - levels[0].price : null, oddityProbability: win, edgeAfterImpact: win != null && avg != null ? win - avg : null };
     }
     case "list_outcome_sums":
       return engine.negRisk({ mode: a.mode || "all", limit: lim(a.limit, 15) });
@@ -179,7 +179,7 @@ async function one(msg, ctx) {
   const { id, method, params = {} } = msg || {};
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   if (id === undefined) return null; // notification
-  if (method === "initialize") return ok({ protocolVersion: params.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "vernier", version: "0.1.0" } });
+  if (method === "initialize") return ok({ protocolVersion: params.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "oddity", version: "0.1.0" } });
   if (method === "ping") return ok({});
   if (method === "tools/list") return ok({ tools: TOOLS });
   if (method === "tools/call") {

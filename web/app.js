@@ -24,7 +24,7 @@ const ago = (t) => {
 const store = {
   get(k, d) {
     try {
-      const v = localStorage.getItem(`vernier:${k}`);
+      const v = localStorage.getItem(`oddity:${k}`);
       return v == null ? d : JSON.parse(v);
     } catch {
       return d;
@@ -32,7 +32,7 @@ const store = {
   },
   set(k, v) {
     try {
-      localStorage.setItem(`vernier:${k}`, JSON.stringify(v));
+      localStorage.setItem(`oddity:${k}`, JSON.stringify(v));
     } catch {}
   },
 };
@@ -88,7 +88,7 @@ function marketCard(r) {
   return `<a class="card" data-id="${esc(r.id)}" href="#/m/${encodeURIComponent(r.id)}">
     <div class="card-top"><span class="tag">${esc(r.inputs?.asset || r.domain?.label || "")} · ${MODEL_TAG[r.model] || "Model"}</span><span class="ct-r">${tag}${starBtn(r.id, r.yes)}</span></div>
     <p class="q">${esc(r.question)}</p>
-    <div class="pair"><div><small>Market says</small><b data-v="yes">${pct(r.yes)}</b></div><div class="ours"><small>Vernier says</small><b data-v="fair">${pct(r.fair)}</b></div></div>
+    <div class="pair"><div><small>Market says</small><b data-v="yes">${pct(r.yes)}</b></div><div class="ours"><small>Oddity says</small><b data-v="fair">${pct(r.fair)}</b></div></div>
     ${scale(r.yes, r.fair, r.side)}
     ${actionLine(r, summary?.minEdge)}
     ${r.reason ? `<p class="reason">${esc(r.reason)}</p>` : ""}
@@ -137,7 +137,7 @@ async function viewBoard() {
     </section>
     <div class="explain">
       <div><b>○&nbsp; Market says</b>The YES price on Polymarket, read as a probability. 34¢ means the crowd gives it 34%.</div>
-      <div><b>◆&nbsp; Vernier says</b>Our probability: from the price model for crypto prices, from four order-book signals for everything else. Green bar when YES is cheap, red when NO is.</div>
+      <div><b>◆&nbsp; Oddity says</b>Our probability: from the price model for crypto prices, from four order-book signals for everything else. Green bar when YES is cheap, red when NO is.</div>
       <div><b>Worth per share ${tip("edge")}</b>Our probability minus the price you would pay right now, after crossing the buy/sell gap. We list it only when it is ${cents(s?.minEdge ?? 0.02, 0)} or more.</div>
     </div>
     <div class="toolbar" id="toolbar">
@@ -203,7 +203,7 @@ async function viewMarket(query, isFind) {
     return;
   }
   if (isFind) history.replaceState(null, "", `#/m/${m.id}`);
-  document.title = `${m.question} · Vernier`;
+  document.title = `${m.question} · Oddity`;
   const s = summary || (await refreshSummary());
   const i = m.inputs || {};
   const bankroll = store.get("bankroll", 1000);
@@ -237,13 +237,13 @@ async function viewMarket(query, isFind) {
     <div class="mbar" id="mbar" aria-hidden="true"><div class="mbar-in">
       <span class="mbar-q">${esc(m.question)}</span>
       <span class="mbar-n"><small>Market</small><b class="mono">${pct(m.yes)}</b></span>
-      <span class="mbar-n"><small>Vernier</small><b class="mono">${pct(m.fair ?? m.ai?.probability)}</b></span>
+      <span class="mbar-n"><small>Oddity</small><b class="mono">${pct(m.fair ?? m.ai?.probability)}</b></span>
       ${m.side && m.edge >= (s?.minEdge ?? 0.02) ? `<span class="tag ${m.side === "YES" ? "yes" : "no"}">Buy ${m.side} at ${cents(m.entry)} · +${cents(m.edge)}</span>` : `<span class="tag">No trade</span>`}
     </div></div>
     <div class="detail">
       <div>
         <div class="panel">
-          <div class="big"><div><small>Market says</small><b>${pct(m.yes)}</b></div><div class="ours"><small>Vernier says</small><b>${pct(m.fair ?? m.ai?.probability)}</b></div></div>
+          <div class="big"><div><small>Market says</small><b>${pct(m.yes)}</b></div><div class="ours"><small>Oddity says</small><b>${pct(m.fair ?? m.ai?.probability)}</b></div></div>
           ${scale(m.yes, m.fair ?? m.ai?.probability ?? null, m.side)}
           ${actionLine(m, s?.minEdge)}
           <div class="meta"><span>Best buy (ask) <b>${cents(m.ask)}</b></span><span>Best sell (bid) <b>${cents(m.bid)}</b></span><span>24h move <b>${m.change1d >= 0 ? "+" : ""}${cents(m.change1d)}</b></span><span>24h volume <b>${usd(m.volume24h)}</b></span><span>Order book depth <b>${usd(m.liquidity)}</b></span><span>Taker fee ${tip("fee")} <b>${m.feeRate ? `${(m.fee * 100).toFixed(2)}¢ / share` : "None"}</b></span></div>
@@ -320,7 +320,7 @@ function renderAi(m, s) {
     return;
   }
   if (!s?.ai) {
-    el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read the market in turn: a base-rate analyst, a trap devil for the fine print, and a chief forecaster who gives the final probability. Every figure they quote is checked against the live data. The two strongest gaps are read automatically each hour; details on the <a href="#/agents">$VERNIER page</a>.</p>`;
+    el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read the market in turn: a base-rate analyst, a trap devil for the fine print, and a chief forecaster who gives the final probability. Every figure they quote is checked against the live data. The two strongest gaps are read automatically each hour; details on the <a href="#/agents">$ODDS page</a>.</p>`;
     return;
   }
   el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read this market in turn: a base-rate analyst (news search, how often this happens), a trap devil (the fine print), and a chief forecaster who gives the final probability and what would prove it wrong. Takes about a minute.</p>
@@ -358,7 +358,7 @@ function waterfall(m) {
   return `<div class="wf">
     <div class="wf-row total"><span class="wf-l"><b>Market price</b><small>Last YES price on Polymarket</small></span><span></span><span class="mono">${pct(m.yes)}</span></div>
     ${rows.join("")}
-    <div class="wf-row total"><span class="wf-l"><b>Vernier price</b><small>${esc(verdict)} · confidence ${pct(m.confidence, 0)} (deeper book and tighter spread score higher)</small></span><span></span><span class="mono">${pct(m.fair)}</span></div>
+    <div class="wf-row total"><span class="wf-l"><b>Oddity price</b><small>${esc(verdict)} · confidence ${pct(m.confidence, 0)} (deeper book and tighter spread score higher)</small></span><span></span><span class="mono">${pct(m.fair)}</span></div>
   </div>
   <p class="sub" style="margin-top:12px">Each signal is capped so no single one can move the price far. We only call a trade when the total move is at least 2.2 points and still worth more than 1¢ a share after paying half the buy/sell gap.</p>`;
 }
@@ -463,7 +463,7 @@ async function viewTraps() {
     ${rows.error ? errorBox(rows.error) : `<div class="list">${rows.map((r) => `<div class="card">
       <div class="card-top"><a class="q" style="margin:0;text-decoration:none" href="#/m/${r.id}">${esc(r.question)}</a>${trapTag(r.trap)}</div>
       <div class="flags">${r.traps.map((t) => `<div class="flag ${t.severity}"><b>${esc(t.title)}</b><p>${esc(t.plain)}</p>${t.quote ? `<q>${esc(t.quote)}</q>` : ""}</div>`).join("")}</div>
-      <div class="meta" style="margin-top:10px"><span>YES <b>${pct(r.yes)}</b></span><span>Vernier <b>${pct(r.fair)}</b></span><span>24h volume <b>${usd(r.volume24h)}</b></span><span>Depth <b>${usd(r.liquidity)}</b></span><span>Closes in <b>${timeLeft(r.daysLeft)}</b></span></div>
+      <div class="meta" style="margin-top:10px"><span>YES <b>${pct(r.yes)}</b></span><span>Oddity <b>${pct(r.fair)}</b></span><span>24h volume <b>${usd(r.volume24h)}</b></span><span>Depth <b>${usd(r.liquidity)}</b></span><span>Closes in <b>${timeLeft(r.daysLeft)}</b></span></div>
     </div>`).join("")}</div>`}`;
 }
 const fineTabs = (on) => `<div class="seg" style="margin-top:22px"><a href="#/fineprint" class="${on === "rules" ? "on" : ""}">Rule alerts</a><a href="#/traps" class="${on === "traps" ? "on" : ""}">Trap radar</a></div>`;
@@ -567,7 +567,7 @@ async function viewRecord() {
     </section>
     <div class="stats brier">
       <div class="stat"><b>${rec.settled}</b><span>settled forecasts scored (${rec.pending} still open)</span></div>
-      <div class="stat"><b>${f(rec.modelBrier)}</b><span>Vernier Brier score (lower is better)</span></div>
+      <div class="stat"><b>${f(rec.modelBrier)}</b><span>Oddity Brier score (lower is better)</span></div>
       <div class="stat"><b>${f(rec.crowdBrier)}</b><span>Market price Brier score, same moments</span></div>
       <div class="stat"><b>${rec.disagreements ? `${rec.disagreementsWon}/${rec.disagreements}` : "–"}</b><span>times we were closer when we disagreed by 3+ points</span></div>
     </div>
@@ -581,7 +581,7 @@ async function viewRecord() {
       </div>
     </div>
     <div class="sec"><h2>Recently settled</h2><span class="sub">Squared error: 0 is perfect, 1 is fully wrong.</span></div>
-    ${rec.recent.length ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">Vernier</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${rec.recent.map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r ${r.modelErr < r.crowdErr ? "ok" : r.modelErr > r.crowdErr ? "bad" : ""}">${r.modelErr < r.crowdErr ? "Vernier" : r.modelErr > r.crowdErr ? "Market" : "Tie"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No settled markets yet. ${rec.pending} forecasts are waiting for their result.</div>`}
+    ${rec.recent.length ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">Oddity</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${rec.recent.map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r ${r.modelErr < r.crowdErr ? "ok" : r.modelErr > r.crowdErr ? "bad" : ""}">${r.modelErr < r.crowdErr ? "Oddity" : r.modelErr > r.crowdErr ? "Market" : "Tie"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No settled markets yet. ${rec.pending} forecasts are waiting for their result.</div>`}
     <div class="sec"><h2>Hourly seals</h2><span class="sub">Root = one fingerprint covering every forecast that hour.</span></div>
     <div class="panel">${seals.length ? seals.map((e) => `<div class="seal"><span class="mono" style="overflow:hidden;text-overflow:ellipsis">${e.root}</span><span class="mono">${e.count}</span><span class="sub">${new Date(e.hour * 1000).toISOString().slice(5, 16).replace("T", " ")} UTC</span></div>`).join("") : `<p class="sub">First seal is written at the top of the next hour.</p>`}</div>`;
 
@@ -622,7 +622,7 @@ async function viewAgents() {
   const origin = location.origin;
   const wallet = store.get("wallet", "");
   view.innerHTML = `
-    <section class="head"><p class="crumb">Agents &amp; $VERNIER</p>
+    <section class="head"><p class="crumb">Agents &amp; $ODDS</p>
       <h1>${title("Plug the same reads", "into your own agent.")}</h1>
       <p class="lede">Everything on this site is available as an MCP server and a plain JSON API. No signup and no wallet connection.</p>
     </section>
@@ -631,10 +631,10 @@ async function viewAgents() {
         <div class="panel"><h3>MCP server</h3><p class="sub">Add this to Claude Code, Claude Desktop, Cursor or any MCP client.</p>
 <pre class="code">{
   "mcpServers": {
-    "vernier": { "url": "${origin}/mcp" }
+    "oddity": { "url": "${origin}/mcp" }
   }
 }</pre>
-          <p class="sub">Claude Code, one line:</p><pre class="code">claude mcp add --transport http vernier ${origin}/mcp</pre>
+          <p class="sub">Claude Code, one line:</p><pre class="code">claude mcp add --transport http oddity ${origin}/mcp</pre>
           <dl class="kv" style="margin-top:12px">
             <dt><code>read_market</code></dt><dd>one market, fully priced</dd>
             <dt><code>list_price_gaps</code></dt><dd>model vs book, after costs</dd>
@@ -645,7 +645,7 @@ async function viewAgents() {
             <dt><code>list_outcome_sums</code></dt><dd>multi-outcome events vs $1</dd>
             <dt><code>list_traps</code></dt><dd>trap score 0–98</dd>
             <dt><code>kelly_slate</code></dt><dd>several bets sized together</dd>
-            <dt><code>check_wallet</code></dt><dd>any wallet, scored vs Vernier</dd>
+            <dt><code>check_wallet</code></dt><dd>any wallet, scored vs Oddity</dd>
             <dt><code>list_traders</code></dt><dd>leaderboard + biggest wins</dd>
             <dt><code>market_holders</code></dt><dd>who holds, top traders badged</dd>
             <dt><code>list_rewards</code></dt><dd>liquidity + holding rewards</dd>
@@ -657,11 +657,11 @@ async function viewAgents() {
             <dt><code>get_seal</code></dt><dd>hourly root + proofs</dd>
           </dl>
         </div>
-        <div class="panel"><h3>Command line</h3><p class="sub">The same reads in a terminal, plus one command that adds Vernier to Claude Code, Claude Desktop and Cursor (your old config is backed up first).</p>
-<pre class="code">curl -fsSL ${origin}/vernier.js -o vernier.js
-VERNIER_URL=${origin} node vernier.js init
-VERNIER_URL=${origin} node vernier.js scan "fed rate cut december"
-VERNIER_URL=${origin} node vernier.js slate --bankroll 500</pre>
+        <div class="panel"><h3>Command line</h3><p class="sub">The same reads in a terminal, plus one command that adds Oddity to Claude Code, Claude Desktop and Cursor (your old config is backed up first).</p>
+<pre class="code">curl -fsSL ${origin}/oddity.js -o oddity.js
+ODDITY_URL=${origin} node oddity.js init
+ODDITY_URL=${origin} node oddity.js scan "fed rate cut december"
+ODDITY_URL=${origin} node oddity.js slate --bankroll 500</pre>
           <dl class="kv" style="margin-top:12px">
             <dt><code>scan</code></dt><dd>one market, with each signal</dd>
             <dt><code>gaps</code> · <code>arb</code> · <code>traps</code> · <code>yield</code></dt><dd>the boards</dd>
@@ -687,12 +687,12 @@ curl ${origin}/api/record
 curl ${origin}/api/seals</pre></div>
       </div>
       <div>
-        <div class="panel"><h3>$VERNIER holder tiers</h3><p class="sub">Holding $VERNIER raises your daily AI reads. We only read your balance; paste any address, nothing to sign.</p>
+        <div class="panel"><h3>$ODDS holder tiers</h3><p class="sub">Holding $ODDS raises your daily AI reads. We only read your balance; paste any address, nothing to sign.</p>
           <div class="tiers" id="tiers"></div>
           <form id="walletForm" style="margin-top:16px"><label class="field">Your Robinhood Chain address<input id="wallet" placeholder="0x…" value="${esc(wallet)}" autocomplete="off" spellcheck="false"/></label><button class="btn dark">Check my tier</button></form>
           <p id="tierOut" class="sub" style="margin-top:10px"></p>
         </div>
-        <div class="panel" id="burnPanel"><h3>Burn pass</h3><p class="sub">Burn <b id="burnMin">100,000</b> $VERNIER to the dead address and paste the transaction here. The wallet that burned gets the top tier for 7 days; burning again adds 7 more. We read the transaction on Robinhood Chain, nothing to sign here.</p>
+        <div class="panel" id="burnPanel"><h3>Burn pass</h3><p class="sub">Burn <b id="burnMin">100,000</b> $ODDS to the dead address and paste the transaction here. The wallet that burned gets the top tier for 7 days; burning again adds 7 more. We read the transaction on Robinhood Chain, nothing to sign here.</p>
           <form id="burnForm"><label class="field">Burn transaction hash<input id="burnTx" placeholder="0x…" autocomplete="off" spellcheck="false"/></label><button class="btn dark">Claim pass</button></form>
           <p id="burnOut" class="sub" style="margin-top:10px"></p>
           <div id="burnList"></div>
@@ -703,14 +703,14 @@ curl ${origin}/api/seals</pre></div>
   const tiersEl = $("#tiers");
   const showTier = (t) => {
     tiersEl.innerHTML = (t?.tiers || [{ id: "visitor", name: "Visitor", min: 0, aiPerDay: 3 }, { id: "reader", name: "Reader", min: 1e6, aiPerDay: 15 }, { id: "augur", name: "Augur", min: 5e6, aiPerDay: 60 }])
-      .map((x) => `<div class="tier ${t?.id === x.id ? "on" : ""}"><small class="sub">${esc(x.name)}</small><b>${x.aiPerDay}/day</b><small class="sub">${x.min ? `hold ${(x.min / 1e6).toFixed(0)}M $VERNIER` : "everyone"}</small></div>`)
+      .map((x) => `<div class="tier ${t?.id === x.id ? "on" : ""}"><small class="sub">${esc(x.name)}</small><b>${x.aiPerDay}/day</b><small class="sub">${x.min ? `hold ${(x.min / 1e6).toFixed(0)}M $ODDS` : "everyone"}</small></div>`)
       .join("");
   };
   const check = async (addr) => {
     try {
       const t = await api(`/api/tier?wallet=${encodeURIComponent(addr)}`);
       showTier(t);
-      $("#tierOut").textContent = t.wallet ? `${t.name}: ${Number(t.balance).toLocaleString()} $VERNIER · ${t.aiPerDay} AI reads per day.${t.pass ? ` Burn pass active until ${new Date(t.pass.expires).toLocaleString()}.` : ""}` : addr ? "That is not a valid 0x address." : "";
+      $("#tierOut").textContent = t.wallet ? `${t.name}: ${Number(t.balance).toLocaleString()} $ODDS · ${t.aiPerDay} AI reads per day.${t.pass ? ` Burn pass active until ${new Date(t.pass.expires).toLocaleString()}.` : ""}` : addr ? "That is not a valid 0x address." : "";
     } catch (e) {
       $("#tierOut").textContent = e.message;
     }
@@ -819,7 +819,7 @@ function drawChart(el, pts, fair) {
     ${ticks.map((v) => `<line x1="0" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="#f1f1f3"/><text x="${W - padR + 8}" y="${y(v) + 4}" class="ax">${(v * 100).toFixed(0)}%</text>`).join("")}
     <path d="${area}" fill="url(#ag)"/>
     <path d="${line}" fill="none" stroke="#0a0a0a" stroke-width="1.5" stroke-linejoin="round"/>
-    ${fair != null ? `<line x1="0" x2="${W - padR}" y1="${y(fair)}" y2="${y(fair)}" stroke="#0a0a0a" stroke-dasharray="3 4" stroke-opacity=".55"/><text x="4" y="${y(fair) - 6}" class="ax strong">◆ Vernier ${(fair * 100).toFixed(1)}%</text>` : ""}
+    ${fair != null ? `<line x1="0" x2="${W - padR}" y1="${y(fair)}" y2="${y(fair)}" stroke="#0a0a0a" stroke-dasharray="3 4" stroke-opacity=".55"/><text x="4" y="${y(fair) - 6}" class="ax strong">◆ Oddity ${(fair * 100).toFixed(1)}%</text>` : ""}
     <text x="0" y="${H - 6}" class="ax">${fmtT(t0)}</text><text x="${W - padR}" y="${H - 6}" class="ax" text-anchor="end">${fmtT(t1)}</text>
     <g class="hover" style="display:none"><line y1="${padT}" y2="${H - padB}" stroke="#a1a1aa"/><circle r="3.5" fill="#0a0a0a"/></g>
   </svg><div class="tip" hidden></div>`;
@@ -848,7 +848,7 @@ async function mountChart(m) {
   if (!el) return;
   const range = store.get("range", "1w");
   el.innerHTML = `<div class="panel-head"><h3>Price history</h3><div class="seg sm" id="rangeSeg">${["1d", "1w", "1m", "all"].map((r) => `<button data-range="${r}" class="${r === range ? "on" : ""}">${r === "all" ? "All" : r.toUpperCase()}</button>`).join("")}</div></div>
-    <p class="sub" id="chartNote">YES price on Polymarket.${m.fair != null ? " The dashed line is Vernier's current probability." : ""}</p><div class="chart-box" id="chartBox"><div class="loading">Loading prices…</div></div>`;
+    <p class="sub" id="chartNote">YES price on Polymarket.${m.fair != null ? " The dashed line is Oddity's current probability." : ""}</p><div class="chart-box" id="chartBox"><div class="loading">Loading prices…</div></div>`;
   $("#rangeSeg").addEventListener("click", (e) => {
     const b = e.target.closest("[data-range]");
     if (!b) return;
@@ -860,7 +860,7 @@ async function mountChart(m) {
     drawChart($("#chartBox"), pts, m.fair ?? m.ai?.probability ?? null);
     if (pts.length > 1) {
       const d = pts[pts.length - 1].p - pts[0].p;
-      ($("#chartNote") || {}).innerHTML = `YES moved <b class="mono ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${(d * 100).toFixed(1)} pts</b> over this window, from ${pct(pts[0].p)} to ${pct(pts[pts.length - 1].p)}.${m.fair != null ? " Dashed line: Vernier now." : ""}`;
+      ($("#chartNote") || {}).innerHTML = `YES moved <b class="mono ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${(d * 100).toFixed(1)} pts</b> over this window, from ${pct(pts[0].p)} to ${pct(pts[pts.length - 1].p)}.${m.fair != null ? " Dashed line: Oddity now." : ""}`;
     }
   } catch (e) {
     ($("#chartBox") || {}).innerHTML = errorBox(e);
@@ -919,7 +919,7 @@ async function mountBook(m) {
         </div>
         ${m.ask != null && side === "YES" && Math.abs(r.best - m.ask) >= 0.02 ? `<p class="src" style="margin:-4px 0 10px">The book moved since the last scan (ask was ${cents(m.ask)}). These figures use the live book.</p>` : ""}
         ${!r.full ? `<div class="action no">The book runs out after ${usd(r.spent)}. Only ${usd(depthUsd)} of ${side} is offered in total.</div>` : ""}
-        ${edge != null ? `<div class="action ${edge >= 0.02 ? (side === "YES" ? "yes" : "yes") : edge > 0 ? "none" : "no"}">${edge > 0 ? `After impact you still have <b>+${cents(edge)}</b> per share against Vernier's ${pct(win)}.` : `At this size the average price is above Vernier's ${pct(win)} for ${side}. Smaller orders keep more of the edge.`}</div>` : ""}`;
+        ${edge != null ? `<div class="action ${edge >= 0.02 ? (side === "YES" ? "yes" : "yes") : edge > 0 ? "none" : "no"}">${edge > 0 ? `After impact you still have <b>+${cents(edge)}</b> per share against Oddity's ${pct(win)}.` : `At this size the average price is above Oddity's ${pct(win)} for ${side}. Smaller orders keep more of the edge.`}</div>` : ""}`;
     // depth ladder: asks above, bids below
     const asks = yesLv.slice(0, 6).reverse(), bids = bk.bids.slice(0, 6);
     const maxUsd = Math.max(1, ...asks.concat(bids).map((l) => l.price * l.size));
@@ -1073,7 +1073,7 @@ async function viewFlow() {
       ($("#fTrades") || {}).innerHTML = d.trades.length
         ? `<div class="flist">${d.trades.slice(0, 60).map((t) => `<div class="frow">
             <div class="f1">${t.id ? `<a href="#/m/${t.id}">${esc(t.title)}</a>` : `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)} ↗</a>`}<b class="mono">${usd(t.usd)}</b></div>
-            <div class="f2"><span class="${leanCls(t)}">${tradeVerb(t)} at ${cents(t.price)}</span>${t.model ? `<span class="tag ${t.model === "with" ? "yes" : "no"}">${t.model === "with" ? "Agrees with Vernier" : "Against Vernier"}</span>` : ""}<span class="grow"></span><a href="${profile(t.wallet)}" target="_blank" rel="noopener" class="t-who">${esc(t.name)}</a><span class="t-when">${sinceT(t.t)}</span></div></div>`).join("")}</div>`
+            <div class="f2"><span class="${leanCls(t)}">${tradeVerb(t)} at ${cents(t.price)}</span>${t.model ? `<span class="tag ${t.model === "with" ? "yes" : "no"}">${t.model === "with" ? "Agrees with Oddity" : "Against Oddity"}</span>` : ""}<span class="grow"></span><a href="${profile(t.wallet)}" target="_blank" rel="noopener" class="t-who">${esc(t.name)}</a><span class="t-when">${sinceT(t.t)}</span></div></div>`).join("")}</div>`
         : `<div class="empty slim">No trade this large in the recent feed.</div>`;
       ($("#fMarkets") || {}).innerHTML = d.markets.map((g) => {
         const share = g.total ? g.toFirst / g.total : 0.5;
@@ -1111,7 +1111,7 @@ async function viewWatch() {
   if (!ids.length) return;
   try {
     const rows = await api(`/api/watch?ids=${ids.map(encodeURIComponent).join(",")}`);
-    ($("#wList") || {}).innerHTML = `<div class="ytable"><div class="yrow wr yh"><span>Market</span><span class="r">YES now</span><span class="r">Since added</span><span class="r">Vernier</span><span class="r">Worth / share</span><span class="r">Closes in</span><span></span></div>
+    ($("#wList") || {}).innerHTML = `<div class="ytable"><div class="yrow wr yh"><span>Market</span><span class="r">YES now</span><span class="r">Since added</span><span class="r">Oddity</span><span class="r">Worth / share</span><span class="r">Closes in</span><span></span></div>
       ${rows.map((r) => {
         const saved = w[r.id];
         if (!r.live) return `<div class="yrow wr"><span class="ym"><b>Market ${esc(r.id)}</b><small>Closed or no longer in the live scan</small></span><span></span><span></span><span></span><span></span><span></span><span>${starBtn(r.id, null)}</span></div>`;
@@ -1124,7 +1124,7 @@ async function viewWatch() {
           <span class="r mono">${timeLeft(r.daysLeft)}</span>
           <span>${starBtn(r.id, r.yes)}</span></a>`;
       }).join("")}</div>
-      <div class="panel" style="margin-top:24px"><h3>Price alerts</h3><p class="sub">Get a browser notification when a market's YES price crosses your level. Works while any Vernier tab is open; checked every minute.</p>
+      <div class="panel" style="margin-top:24px"><h3>Price alerts</h3><p class="sub">Get a browser notification when a market's YES price crosses your level. Works while any Oddity tab is open; checked every minute.</p>
         <div class="alerts">${rows.filter((r) => r.live).map((r) => `<form class="alert-row" data-id="${esc(r.id)}"><span class="ym"><b>${esc(r.question)}</b><small>YES now ${pct(r.yes)}${w[r.id]?.alert != null ? ` · alert at ${cents(w[r.id].alert)} (${w[r.id].dir === "up" ? "rises to" : "falls to"})` : ""}</small></span><input type="number" min="1" max="99" step="0.5" placeholder="¢" value="${w[r.id]?.alert != null ? (w[r.id].alert * 100).toFixed(1) : ""}" inputmode="decimal"/><button class="btn">${w[r.id]?.alert != null ? "Update" : "Set"}</button></form>`).join("")}</div>
         <p class="sub" id="alertMsg" style="margin-top:10px"></p>
       </div>`;
@@ -1165,7 +1165,7 @@ function startAlerts() {
         if (!r.live || !a || a.alert == null || a.fired) continue;
         if ((a.dir === "up" && r.yes >= a.alert) || (a.dir === "down" && r.yes <= a.alert)) {
           a.fired = true;
-          if ("Notification" in window && Notification.permission === "granted") new Notification("Vernier price alert", { body: `${r.question}\nYES is now ${pct(r.yes)} (your level ${cents(a.alert)})`, icon: "/logo.svg" });
+          if ("Notification" in window && Notification.permission === "granted") new Notification("Oddity price alert", { body: `${r.question}\nYES is now ${pct(r.yes)} (your level ${cents(a.alert)})`, icon: "/logo.svg" });
         }
       }
       store.set("watch", w);
@@ -1244,7 +1244,7 @@ async function viewTraders() {
   view.innerHTML = `
     <section class="head"><p class="crumb">Traders</p>
       <h1>${title("Who is actually making money,", "and what they hold.")}</h1>
-      <p class="lede">Polymarket's own profit leaderboard, the biggest single wins, and a full check of any wallet: value, profit split into trading, rewards and fees, every open position scored against Vernier's price, and winnings waiting to be claimed.</p>
+      <p class="lede">Polymarket's own profit leaderboard, the biggest single wins, and a full check of any wallet: value, profit split into trading, rewards and fees, every open position scored against Oddity's price, and winnings waiting to be claimed.</p>
     </section>
     <form class="search" id="walletSearch"><input id="wq" placeholder="Paste a Polymarket wallet (0x…) to check it" value="${esc(mine)}" autocomplete="off" spellcheck="false" aria-label="Wallet address"/><button class="btn dark">Check wallet</button></form>
     <div class="toolbar" id="tTools" style="margin-top:22px">
@@ -1310,11 +1310,11 @@ async function viewWallet(addr) {
   const mine = store.get("myWallet", "") === d.wallet;
   const P = d.pnl;
   const signed = (x) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x))}`;
-  const holdTag = (p) => (p.holdEdge == null ? `<span class="tag">Not priced</span>` : p.holdEdge >= 0.02 ? `<span class="tag yes" title="Vernier gives this side ${pct(p.vernierWin)} vs a price of ${cents(p.price)}">Hold · +${cents(p.holdEdge)}</span>` : p.holdEdge <= -0.02 ? `<span class="tag no" title="Vernier gives this side ${pct(p.vernierWin)} vs a price of ${cents(p.price)}">Sell · ${cents(p.holdEdge)}</span>` : `<span class="tag">Fair</span>`);
+  const holdTag = (p) => (p.holdEdge == null ? `<span class="tag">Not priced</span>` : p.holdEdge >= 0.02 ? `<span class="tag yes" title="Oddity gives this side ${pct(p.oddityWin)} vs a price of ${cents(p.price)}">Hold · +${cents(p.holdEdge)}</span>` : p.holdEdge <= -0.02 ? `<span class="tag no" title="Oddity gives this side ${pct(p.oddityWin)} vs a price of ${cents(p.price)}">Sell · ${cents(p.holdEdge)}</span>` : `<span class="tag">Fair</span>`);
   view.innerHTML = `
     <section class="head"><p class="crumb"><a href="#/traders">← Traders</a><span>·</span><a class="link" href="${profile(d.wallet)}" target="_blank" rel="noopener">Polymarket profile ↗</a><span>·</span><button class="addr mono" data-copy="${d.wallet}" data-msg="Address copied" title="Copy address">${d.wallet.slice(0, 6)}…${d.wallet.slice(-4)} ⧉</button></p>
       <h1>${title(esc(d.name), `${signed(P.total)} all time.`)}</h1>
-      <p class="lede">${d.monthRank ? `#${d.monthRank} by profit this month. ` : ""}${d.trades.toLocaleString("en-US")} trades since ${d.joined ? new Date(d.joined * 1000).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "–"}. Every open position below is checked against Vernier's own price.</p>
+      <p class="lede">${d.monthRank ? `#${d.monthRank} by profit this month. ` : ""}${d.trades.toLocaleString("en-US")} trades since ${d.joined ? new Date(d.joined * 1000).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "–"}. Every open position below is checked against Oddity's own price.</p>
       <div class="head-act"><button class="btn" id="mineBtn">${mine ? "✓ Saved as my wallet" : "Save as my wallet"}</button></div>
     </section>
     ${d.redeemValue > 0.5 ? `<div class="action yes" style="margin-bottom:20px"><b>${dollars(d.redeemValue)} is waiting to be claimed</b> on ${d.redeemable.length} resolved ${d.redeemable.length === 1 ? "market" : "markets"}. Claim it from the Polymarket portfolio page.</div>` : ""}
@@ -1322,12 +1322,12 @@ async function viewWallet(addr) {
       <div class="stat"><b>${usd(d.value)}</b><span>open positions value</span></div>
       <div class="stat"><b class="${P.trading >= 0 ? "up" : "down"}">${signed(P.trading)}</b><span>profit from trading</span></div>
       <div class="stat"><b>${usd(P.rewards + P.rebates + P.holdingYield)}</b><span>rewards, rebates and holding yield</span></div>
-      <div class="stat"><b>${d.scored ? `${d.agree} / ${d.disagree}` : "–"}</b><span>positions Vernier would hold / sell (of ${d.scored} priced)</span></div>
+      <div class="stat"><b>${d.scored ? `${d.agree} / ${d.disagree}` : "–"}</b><span>positions Oddity would hold / sell (of ${d.scored} priced)</span></div>
     </div>
     <div class="detail">
       <div>
-        <div class="panel"><h3>Open positions</h3><p class="sub">Hold means Vernier gives that side a higher chance than today's price by 2¢ or more; Sell means lower. ${d.endingSoon ? `${d.endingSoon} close within 3 days.` : ""}</p>
-          ${d.positions.length ? `<div class="ytable pos"><div class="yrow yh"><span>Market</span><span>Side</span><span class="r">Paid</span><span class="r">Now</span><span class="r">Value</span><span class="r">Profit</span><span>Vernier ${tip("holdEdge")}</span></div>
+        <div class="panel"><h3>Open positions</h3><p class="sub">Hold means Oddity gives that side a higher chance than today's price by 2¢ or more; Sell means lower. ${d.endingSoon ? `${d.endingSoon} close within 3 days.` : ""}</p>
+          ${d.positions.length ? `<div class="ytable pos"><div class="yrow yh"><span>Market</span><span>Side</span><span class="r">Paid</span><span class="r">Now</span><span class="r">Value</span><span class="r">Profit</span><span>Oddity ${tip("holdEdge")}</span></div>
           ${d.positions.slice(0, 120).map((p) => `<a class="yrow" href="${p.marketId ? `#/m/${p.marketId}` : esc(p.url)}" ${p.marketId ? "" : `target="_blank" rel="noopener"`}><span class="ym"><b>${esc(p.title)}</b><small>${Math.round(p.shares).toLocaleString("en-US")} shares${p.end ? ` · ends ${esc(p.end.slice(0, 10))}` : ""}</small></span><span><span class="tag ${p.outcomeIndex === 0 ? "yes" : "no"}">${esc(p.outcome)}</span></span><span class="r mono">${cents(p.avgPrice)}</span><span class="r mono">${cents(p.price)}</span><span class="r mono">${usd(p.value)}</span><span class="r mono ${p.pnl >= 0 ? "up" : "down"}">${signed(p.pnl)}</span><span>${holdTag(p)}</span></a>`).join("")}</div>` : `<div class="empty slim">No open positions.</div>`}
         </div>
       </div>
@@ -1339,8 +1339,8 @@ async function viewWallet(addr) {
         ${d.redeemable.length ? `<div class="panel"><h3>Ready to claim</h3>${d.redeemable.slice(0, 20).map((p) => `<div class="sib"><span>${esc(p.title)} · ${esc(p.outcome)}</span><span class="mono">${dollars(p.value)}</span></div>`).join("")}</div>` : ""}
       </div>
     </div>`;
-  document.title = `${d.name} · Wallet · Vernier`;
-  view.insertAdjacentHTML("beforeend", srcNote(SRC.data + " Vernier columns use our own prices."));
+  document.title = `${d.name} · Wallet · Oddity`;
+  view.insertAdjacentHTML("beforeend", srcNote(SRC.data + " Oddity columns use our own prices."));
   $("#mineBtn").addEventListener("click", () => {
     store.set("myWallet", mine ? "" : d.wallet);
     toast(mine ? "Removed as your wallet" : "Saved as your wallet");
@@ -1393,11 +1393,11 @@ async function viewHome() {
   setNav("home");
   const s = summary || (await refreshSummary());
   view.innerHTML = `
-    <section class="hero" aria-label="Vernier">
+    <section class="hero" aria-label="Oddity">
       <canvas id="field" aria-hidden="true"></canvas>
       <div class="hero-copy" id="heroCopy">
         <h1>${title("Read the odds", "before you take them.")}</h1>
-        <p class="hero-sub">Vernier prices every live Polymarket market, shows where the crowd is off after trading costs, and sizes the trade.</p>
+        <p class="hero-sub">Oddity prices every live Polymarket market, shows where the crowd is off after trading costs, and sizes the trade.</p>
         <div class="cta-wrap"><a class="cta" href="#/board">Open the board</a></div>
       </div>
       <div class="strip" id="strip">${stripItems(s)}</div>
@@ -1535,7 +1535,7 @@ const GLOSS = {
   pool: "USDC shared each day among makers whose resting orders qualify in that market.",
   leftover: "What the leading side still costs below $1. Small, but it is what you earn if the proposed result stands.",
   fee: "Polymarket charges takers rate × price × (1 − price) per share on some markets. It is already taken out of the edge shown here.",
-  holdEdge: "Vernier's chance for that side minus today's price. Hold when we rate it 2¢ or more above the price, Sell when 2¢ or more below.",
+  holdEdge: "Oddity's chance for that side minus today's price. Hold when we rate it 2¢ or more above the price, Sell when 2¢ or more below.",
 };
 const tip = (k) => `<button type="button" class="tip" aria-label="What is this?" data-tip="${esc(GLOSS[k] || k)}">i</button>`;
 const srcNote = (t) => `<p class="srcnote">${t}</p>`;
@@ -1625,7 +1625,7 @@ const PAGES = [
   ["#/yield", "Yield", "Near-certain outcomes per year"], ["#/rewards", "Liquidity rewards", "Markets that pay makers"], ["#/settling", "Settling now", "Finished, not paid yet"],
   ["#/ladders", "Ladder breaks", "Locked-profit pairs"], ["#/baskets", "Baskets", "Every outcome under $1"], ["#/negrisk", "Outcome sums", "Multi-outcome events vs $1"],
   ["#/traps", "Trap radar", "Rule and book hazards, scored"], ["#/fineprint", "Fine print", "Rule wording and oracle"], ["#/record", "Track record", "Sealed and scored forecasts"],
-  ["#/traders", "Traders", "Leaderboard and biggest wins"], ["#/watch", "Watchlist", "Your starred markets and alerts"], ["#/method", "How it works", "Method, sources and limits"], ["#/agents", "Agents & API", "MCP, CLI, JSON API, $VERNIER"],
+  ["#/traders", "Traders", "Leaderboard and biggest wins"], ["#/watch", "Watchlist", "Your starred markets and alerts"], ["#/method", "How it works", "Method, sources and limits"], ["#/agents", "Agents & API", "MCP, CLI, JSON API, $ODDS"],
 ];
 let kpMarkets = null;
 let kpSel = 0;
@@ -1649,7 +1649,7 @@ function kpRender() {
   const match = (str) => { const h = norm(str); return words.every((w) => h.includes(w)); };
   for (const [h, t, d] of PAGES) if (!q || match(`${t} ${d}`)) items.push({ h, t, d, k: "Page" });
   if (q) {
-    for (const m of (kpMarkets || []).filter((m) => match(`${m.question} ${m.eventTitle}`)).slice(0, 8)) items.push({ h: `#/m/${m.id}`, t: m.question, d: `YES ${pct(m.yes)}${m.fair != null ? ` · Vernier ${pct(m.fair)}` : ""}`, k: "Market" });
+    for (const m of (kpMarkets || []).filter((m) => match(`${m.question} ${m.eventTitle}`)).slice(0, 8)) items.push({ h: `#/m/${m.id}`, t: m.question, d: `YES ${pct(m.yes)}${m.fair != null ? ` · Oddity ${pct(m.fair)}` : ""}`, k: "Market" });
     if (!/^0x/.test(q)) items.push({ h: `#/find/${encodeURIComponent(q)}`, t: `Search every live market for “${q}”`, d: "Includes markets outside the board", k: "Search" });
   }
   kpItems = items.slice(0, 14);
@@ -1702,7 +1702,7 @@ function viewMethod() {
   setNav("method");
   view.innerHTML = `
     <section class="head"><p class="crumb">How it works</p>
-      <h1>${title("What Vernier does,", "and what it can't.")}</h1>
+      <h1>${title("What Oddity does,", "and what it can't.")}</h1>
       <p class="lede">Every number on this site comes from public data and a method written down on this page. Nothing here is a promise or financial advice: a price gap is a disagreement with the crowd, and the crowd is sometimes right.</p>
     </section>
     <div class="method">
@@ -1750,7 +1750,7 @@ async function route() {
   clearPageTimer();
   closeSheet();
   const TITLES = { board: "Price gaps", yield: "Yield", rewards: "Liquidity rewards", settling: "Settling now", flow: "Flow", traders: "Traders", wallet: "Wallet", watch: "Watchlist", ladders: "Ladder breaks", baskets: "Baskets", negrisk: "Outcome sums", slate: "Slate", fineprint: "Fine print", traps: "Trap radar", record: "Track record", agents: "Agents & API", method: "How it works", find: "Search" };
-  document.title = page && TITLES[page] ? `${TITLES[page]} · Vernier` : "Vernier — read the odds before you take them";
+  document.title = page && TITLES[page] ? `${TITLES[page]} · Oddity` : "Oddity — read the odds before you take them";
   try {
     if (!page) return await viewHome();
     if (page === "method") return viewMethod();
@@ -1776,7 +1776,7 @@ async function route() {
   } catch (e) {
     view.innerHTML = errorBox(e);
   } finally {
-    const note = { yield: SRC.scan, negrisk: SRC.scan, traps: SRC.scan, ladders: SRC.scan, baskets: SRC.scan, fineprint: SRC.scan, flow: SRC.data + " Large trades refresh every 45 seconds.", record: "Source: Vernier's own hourly Merkle seals, scored against Polymarket results.", agents: SRC.chain, watch: "Your watchlist and alerts stay in this browser. " + SRC.scan }[page];
+    const note = { yield: SRC.scan, negrisk: SRC.scan, traps: SRC.scan, ladders: SRC.scan, baskets: SRC.scan, fineprint: SRC.scan, flow: SRC.data + " Large trades refresh every 45 seconds.", record: "Source: Oddity's own hourly Merkle seals, scored against Polymarket results.", agents: SRC.chain, watch: "Your watchlist and alerts stay in this browser. " + SRC.scan }[page];
     if (note && !view.querySelector(".srcnote")) view.insertAdjacentHTML("beforeend", srcNote(note));
   }
 }

@@ -1,5 +1,5 @@
 // Traders and wallets from Polymarket's public Data API (v2): leaderboard, biggest wins,
-// and a full portfolio check for any wallet, scored against Vernier's own prices.
+// and a full portfolio check for any wallet, scored against Oddity's own prices.
 import { getJson } from "./net.js";
 import * as engine from "./engine.js";
 
@@ -65,7 +65,7 @@ function mapPosition(x) {
   const m = engine.marketByCondition(x.condition_id);
   const row = m ? engine.fairFor(m) : null;
   const idx = num(x.outcome_index);
-  // Vernier's chance that this position pays, and whether we would hold it.
+  // Oddity's chance that this position pays, and whether we would hold it.
   const winP = row?.fair == null ? null : idx === 0 ? row.fair : 1 - row.fair;
   const price = num(x.current_price);
   return {
@@ -87,7 +87,7 @@ function mapPosition(x) {
     redeemable: Boolean(x.redeemable),
     mergeable: Boolean(x.mergeable),
     model: row?.model || null,
-    vernierWin: winP,
+    oddityWin: winP,
     // Worth per share to keep holding, by our number: our chance minus today's price.
     holdEdge: winP == null ? null : winP - price,
   };

@@ -1,10 +1,10 @@
-// $VERNIER holder tiers: read-only balance lookup, no wallet connection.
+// $ODDS holder tiers: read-only balance lookup, no wallet connection.
 import fs from "node:fs";
 import path from "node:path";
 import { JsonRpcProvider, FetchRequest, Contract, isAddress, formatUnits, id as topicId, getAddress } from "ethers";
 import { rawRequest } from "./net.js";
 
-const TOKEN_FILE = path.resolve(process.env.Vernier_DATA || "data", "token.json");
+const TOKEN_FILE = path.resolve(process.env.ODDITY_DATA || process.env.Vernier_DATA || "data", "token.json");
 export const TIERS = [
   { id: "visitor", name: "Visitor", min: 0, aiPerDay: 3 },
   { id: "reader", name: "Reader", min: 1_000_000, aiPerDay: 15 },
@@ -14,7 +14,7 @@ export const TIERS = [
 export function token() {
   try {
     const t = JSON.parse(fs.readFileSync(TOKEN_FILE, "utf8"));
-    return isAddress(t.ca || "") ? { ca: t.ca, symbol: t.symbol || "VERNIER", decimals: t.decimals ?? 18 } : null;
+    return isAddress(t.ca || "") ? { ca: t.ca, symbol: t.symbol || "ODDS", decimals: t.decimals ?? 18 } : null;
   } catch {
     return null;
   }
@@ -31,10 +31,10 @@ const rpc = () => {
   return (provider = new JsonRpcProvider(req, Number(process.env.CHAIN_ID || 4663), { staticNetwork: true }));
 };
 
-/* Burn pass: burn BURN_MIN $VERNIER to the dead address, paste the tx, get the top tier for 7 days. */
+/* Burn pass: burn BURN_MIN $ODDS to the dead address, paste the tx, get the top tier for 7 days. */
 export const BURN_MIN = Number(process.env.BURN_MIN || 100_000);
 export const BURN_DAYS = Number(process.env.BURN_DAYS || 7);
-const BURN_FILE = path.resolve(process.env.Vernier_DATA || "data", "burns.json");
+const BURN_FILE = path.resolve(process.env.ODDITY_DATA || process.env.Vernier_DATA || "data", "burns.json");
 const DEAD = ["0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000000"];
 const TRANSFER = topicId("Transfer(address,address,uint256)");
 function loadBurns() {
@@ -70,7 +70,7 @@ export async function claimBurn(txHash) {
 
 async function claimBurnOnce(txHash) {
   const t = token();
-  if (!t) throw Object.assign(new Error("$VERNIER is not live yet, so there is nothing to burn."), { status: 409 });
+  if (!t) throw Object.assign(new Error("$ODDS is not live yet, so there is nothing to burn."), { status: 409 });
   if (!/^0x[0-9a-fA-F]{64}$/.test(txHash || "")) throw Object.assign(new Error("Paste a full transaction hash (0x + 64 characters)."), { status: 400 });
   const burns = loadBurns();
   const tx = txHash.toLowerCase();
@@ -86,7 +86,7 @@ async function claimBurnOnce(txHash) {
     burner = getAddress("0x" + log.topics[1].slice(26)).toLowerCase();
     amount += Number(formatUnits(BigInt(log.data), t.decimals));
   }
-  if (!burner) throw Object.assign(new Error("No $VERNIER transfer to the dead address in this transaction."), { status: 422 });
+  if (!burner) throw Object.assign(new Error("No $ODDS transfer to the dead address in this transaction."), { status: 422 });
   if (amount < BURN_MIN) throw Object.assign(new Error(`Burned ${Math.round(amount).toLocaleString("en-US")}; a pass needs ${BURN_MIN.toLocaleString("en-US")}.`), { status: 422 });
   const block = await rpc().getBlock(r.blockNumber);
   // A burn buys BURN_DAYS from the moment it happened, stacked after any pass still running.

@@ -1,5 +1,5 @@
 {
-  "name": "vernier",
+  "name": "oddity",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -16,6 +16,6 @@
     "ethers": "^6.17.0"
   },
   "bin": {
-    "vernier": "bin/vernier.js"
+    "oddity": "bin/oddity.js"
   }
 }

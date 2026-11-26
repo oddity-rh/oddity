@@ -12,7 +12,7 @@ import * as traders from "./traders.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(here, "../web");
-const VENDOR = { "/vendor/ethers.js": path.resolve(here, "../node_modules/ethers/dist/ethers.umd.min.js"), "/vernier.js": path.resolve(here, "../bin/vernier.js") };
+const VENDOR = { "/vendor/ethers.js": path.resolve(here, "../node_modules/ethers/dist/ethers.umd.min.js"), "/oddity.js": path.resolve(here, "../bin/oddity.js") };
 const PORT = Number(process.env.PORT || 3630);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json" };
 
@@ -78,7 +78,7 @@ export async function runAiRead(id, wallet, ip) {
     const r = (q = takeQuota(k, tier.aiPerDay));
     if (!r.ok) {
       for (const t of [...taken, "all"]) refundQuota(t);
-      throw Object.assign(new Error(`Daily AI read limit reached (${tier.aiPerDay}/day for ${tier.name}). Holding more $VERNIER raises it.`), { status: 429 });
+      throw Object.assign(new Error(`Daily AI read limit reached (${tier.aiPerDay}/day for ${tier.name}). Holding more $ODDS raises it.`), { status: 429 });
     }
     taken.push(k);
   }
@@ -250,7 +250,7 @@ async function loop() {
 }
 
 server.listen(PORT, () => {
-  console.log(`Vernier on http://localhost:${PORT}`);
+  console.log(`Oddity on http://localhost:${PORT}`);
   loop();
   setInterval(loop, 3 * 60_000);
   setInterval(() => ledger.settle().then((n) => n && console.log(`[ledger] settled ${n}`)).catch((e) => console.warn("[ledger]", e.message)), 20 * 60_000);

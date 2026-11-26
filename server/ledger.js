@@ -4,10 +4,11 @@
 // side by side with the market price at the same moment.
 import fs from "node:fs";
 import path from "node:path";
-import { AbiCoder, keccak256, concat, getBytes, Wallet, JsonRpcProvider, Contract } from "ethers";
+import { AbiCoder, keccak256, concat, getBytes, Wallet, JsonRpcProvider, FetchRequest, Contract } from "ethers";
+import { rawRequest } from "./net.js";
 import { fetchMarketsById, settledOutcome } from "./polymarket.js";
 
-const FILE = path.resolve(process.env.Vernier_DATA || "data", "ledger.json");
+const FILE = path.resolve(process.env.ODDITY_DATA || process.env.Vernier_DATA || "data", "ledger.json");
 const coder = AbiCoder.defaultAbiCoder();
 let db = load();
 
@@ -87,7 +88,9 @@ async function postOnchain(epoch) {
   const key = process.env.SEALER_KEY;
   const addr = process.env.LEDGER_ADDRESS;
   if (!key || !addr) return;
-  const provider = new JsonRpcProvider(process.env.RH_RPC_URL || "https://rpc.mainnet.chain.robinhood.com", Number(process.env.CHAIN_ID || 4663));
+  const req = new FetchRequest(process.env.RH_RPC_URL || "https://rpc.mainnet.chain.robinhood.com");
+  req.getUrlFunc = (r) => rawRequest(r.url, { method: r.method, headers: r.headers, body: r.body ? Buffer.from(r.body) : null, timeout: 20000 });
+  const provider = new JsonRpcProvider(req, Number(process.env.CHAIN_ID || 4663), { staticNetwork: true });
   const c = new Contract(addr, ["function sealEpoch(uint64 hour, bytes32 root, uint32 count)"], new Wallet(key, provider));
   const tx = await c.sealEpoch(epoch.hour, epoch.root, epoch.count);
   epoch.tx = tx.hash;

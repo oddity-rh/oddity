@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Vernier CLI: read Polymarket from the terminal, run a local MCP bridge, or wire your agents.
+// Oddity CLI: read Polymarket from the terminal, run a local MCP bridge, or wire your agents.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
-const BASE = (process.env.VERNIER_URL || "http://localhost:3630").replace(/\/$/, "");
+const BASE = ((process.env.ODDITY_URL || process.env.VERNIER_URL) || "http://localhost:3630").replace(/\/$/, "");
 const args = process.argv.slice(2);
 const flags = {};
 const pos = [];
@@ -30,30 +30,30 @@ async function get(p) {
 }
 const out = (j, fmt) => (flags.json ? console.log(JSON.stringify(j, null, 2)) : fmt(j));
 
-const HELP = `vernier: Polymarket reads in your terminal  (server: ${BASE}, set VERNIER_URL to change)
+const HELP = `oddity: Polymarket reads in your terminal  (server: ${BASE}, set ODDITY_URL to change)
 
-  vernier scan "<polymarket url or words>"   price one market, with the reason
-  vernier gaps [--topic crypto|macro|ai|world|politics|other]
-  vernier arb                                 ladder breaks + outcome sums
-  vernier traps                               trap radar
-  vernier yield [--days 31]                   near-certain outcomes per year
-  vernier slate [--bankroll 1000] [--ids a,b] several bets sized together
-  vernier wallet 0x…                          any wallet: value, profit, positions vs Vernier
-  vernier traders [--period week] [--category crypto]
-  vernier rewards                             markets paying liquidity rewards
-  vernier mcp                                 stdio MCP bridge to the server
-  vernier init                                add Vernier MCP to Claude Code, Claude Desktop, Cursor
+  oddity scan "<polymarket url or words>"   price one market, with the reason
+  oddity gaps [--topic crypto|macro|ai|world|politics|other]
+  oddity arb                                 ladder breaks + outcome sums
+  oddity traps                               trap radar
+  oddity yield [--days 31]                   near-certain outcomes per year
+  oddity slate [--bankroll 1000] [--ids a,b] several bets sized together
+  oddity wallet 0x…                          any wallet: value, profit, positions vs Oddity
+  oddity traders [--period week] [--category crypto]
+  oddity rewards                             markets paying liquidity rewards
+  oddity mcp                                 stdio MCP bridge to the server
+  oddity init                                add Oddity MCP to Claude Code, Claude Desktop, Cursor
 
   add --json to any read for raw output`;
 
 async function main() {
   if (cmd === "scan") {
     const q = pos.slice(1).join(" ").trim();
-    if (!q) throw new Error('Usage: vernier scan "<polymarket url or words>"');
+    if (!q) throw new Error('Usage: oddity scan "<polymarket url or words>"');
     const m = await get(`/api/market?q=${encodeURIComponent(q)}`);
     return out(m, () => {
       console.log(`\n${m.question}\n${m.url}\n`);
-      console.log(`  Market says   ${pct(m.yes)}     Vernier says  ${pct(m.fair)}   (${m.model || "no model"})`);
+      console.log(`  Market says   ${pct(m.yes)}     Oddity says  ${pct(m.fair)}   (${m.model || "no model"})`);
       console.log(`  Bid / ask     ${c(m.bid)} / ${c(m.ask)}   24h volume $${Math.round(m.volume24h).toLocaleString()}   depth $${Math.round(m.liquidity).toLocaleString()}`);
       if (m.factors) for (const f of m.factors) console.log(`    ${cut(f.label, 30)} ${(f.value >= 0 ? "+" : "") + (f.value * 100).toFixed(1)} pts`);
       console.log(m.side ? `\n  → Buy ${m.side} at ${c(m.entry)}: worth +${c(m.edge)} per share. Quarter-Kelly ${(m.kelly.pct * 100).toFixed(1)}% of bankroll.` : `\n  → No trade: the gap is smaller than the cost to trade.`);
@@ -125,7 +125,8 @@ async function main() {
   }
   if (cmd === "init") {
     const entry = { url: `${BASE}/mcp` };
-    const stdio = { command: "npx", args: ["-y", "vernier-cli", "mcp"], env: { VERNIER_URL: BASE } };
+    // Run this very file, not an npm package name that someone else could register.
+    const stdio = { command: process.execPath, args: [path.resolve(process.argv[1]), "mcp"], env: { ODDITY_URL: BASE } };
     const home = os.homedir();
     const targets = [
       ["Claude Code", path.join(home, ".claude.json"), { type: "http", ...entry }],
@@ -145,9 +146,9 @@ async function main() {
           console.log(`  skip  ${name} (config is not valid JSON, left untouched)`);
           continue;
         }
-        if (!fs.existsSync(file + ".vernier-bak")) fs.copyFileSync(file, file + ".vernier-bak");
+        if (!fs.existsSync(file + ".oddity-bak")) fs.copyFileSync(file, file + ".oddity-bak");
       }
-      j.mcpServers = { ...(j.mcpServers || {}), vernier: cfg };
+      j.mcpServers = { ...(j.mcpServers || {}), oddity: cfg };
       fs.writeFileSync(file, JSON.stringify(j, null, 2));
       console.log(`  added ${name} → ${file}`);
     }
@@ -158,6 +159,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`vernier: ${e.message}`);
+  console.error(`oddity: ${e.message}`);
   process.exit(1);
 });
