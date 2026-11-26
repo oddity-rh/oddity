@@ -185,6 +185,7 @@ async function api(req, res, url) {
 }
 
 function serveStatic(res, p) {
+  if (p === "/favicon.ico") p = "/icon-32.png";
   if (VENDOR[p]) return fs.createReadStream(VENDOR[p]).pipe((res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "public, max-age=86400" }), res));
   let file = path.normalize(path.join(WEB, p));
   if (!file.startsWith(WEB)) return send(res, 403, "Forbidden", "text/plain");
