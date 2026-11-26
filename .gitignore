@@ -7,3 +7,4 @@ data/*.json
 data/seals/
 cli/oddity.js
 *.tgz
+cli/.npmrc

@@ -17,7 +17,7 @@ for (let i = 0; i < args.length; i++) {
     else (flags[k] = n), i++;
   } else pos.push(args[i]);
 }
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const cmd = flags.version || flags.v || pos[0] === "version" ? "version" : pos[0] || "help";
 const pct = (x) => (x == null ? "  –  " : `${(x * 100).toFixed(1)}%`);
 const c = (x) => (x == null ? "–" : `${(x * 100).toFixed(1)}¢`);

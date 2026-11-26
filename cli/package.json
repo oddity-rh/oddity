@@ -1,6 +1,6 @@
 {
   "name": "oddityrh",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Oddity in your terminal: Polymarket markets priced by a real model, price gaps after fees, arbitrage, fine-print traps, Kelly slates, wallet checks, and an MCP bridge for AI agents.",
   "type": "module",
   "bin": { "oddity": "oddity.js" },
