@@ -228,7 +228,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Each hour the panel reads the two strongest gaps that have no fresh AI read yet.
+// Each hour the panel reads the two strongest non-crypto gaps with no fresh AI read
+// (crypto price markets already have the price model, which does better than any panel).
 let lastAutoHour = 0;
 let panelPausedUntil = 0;
 async function autoPanel() {
@@ -236,7 +237,7 @@ async function autoPanel() {
   if (!aiEnabled() || hour === lastAutoHour || Date.now() < panelPausedUntil) return;
   lastAutoHour = hour;
   const st = engine.getState();
-  const picks = engine.board({ onlyGaps: true, limit: 40 }).filter((r) => r.model !== "ai-read" && !engine.getAiRead(r.id)).slice(0, 2);
+  const picks = engine.board({ onlyGaps: true, limit: 200 }).filter((r) => r.model === "actuarial" && !engine.getAiRead(r.id)).slice(0, 2);
   for (const r of picks) {
     const m = st.byMarket.get(r.id);
     if (!m) continue;

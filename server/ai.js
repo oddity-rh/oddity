@@ -5,9 +5,14 @@ import Anthropic from "@anthropic-ai/sdk";
 const MODEL = process.env.ODDITY_MODEL || process.env.Vernier_MODEL || "claude-opus-5-5";
 let client = null;
 
+const hasClaude = () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+const hasNvidia = () => Boolean(process.env.NVIDIA_API_KEY);
 export function aiEnabled() {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+  return hasClaude() || hasNvidia();
 }
+// When Claude rejects the key (no credit, revoked), skip it for an hour and use the backup model.
+let claudeDownUntil = 0;
+const NV_MODEL = process.env.NVIDIA_MODEL || "nvidia/nemotron-3-ultra-550b-a55b";
 function getClient() {
   if (!client) client = new Anthropic({ timeout: 180_000, maxRetries: 1 });
   return client;
@@ -106,6 +111,47 @@ export function verifyQuotes(quotes, m) {
 
 export async function aiRead(market) {
   if (!aiEnabled()) throw new Error("AI reads are not configured on this server");
+  if (hasClaude() && Date.now() >= claudeDownUntil) {
+    try {
+      return await claudeRead(market);
+    } catch (e) {
+      const unusable = /credit balance|invalid x-api-key|authentication|permission/i.test(e.message || "");
+      if (!unusable || !hasNvidia()) throw e;
+      claudeDownUntil = Date.now() + 3_600_000;
+      console.warn("[ai] Claude unavailable, using the backup model for an hour");
+    }
+  }
+  if (hasNvidia()) return nvidiaRead(market);
+  throw new Error("AI reads are not configured on this server");
+}
+
+// Backup panel on NVIDIA's hosted models. No web search there, so the read rests on the
+// rules and market data in the brief, and the result says so.
+const NV_SYSTEM = SYSTEM.replace("Search the web for the latest facts first, then write each role in turn and keep each short.", "You have no web access. Work only from the brief: its rules, prices, siblings and dates. Never invent news, dates or sources. Write each role in turn and keep each short.").replace('"facts": [{"claim": "dated fact you relied on", "source": "url"}]}', '"facts": []}');
+async function nvidiaRead(market) {
+  const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.NVIDIA_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ model: NV_MODEL, temperature: 0.2, max_tokens: 6000, messages: [{ role: "system", content: NV_SYSTEM }, { role: "user", content: marketBrief(market) }] }),
+    signal: AbortSignal.timeout(170_000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Backup model: ${j.detail || j.error?.message || j.title || `HTTP ${r.status}`}`);
+  const text = j.choices?.[0]?.message?.content || "";
+  const read = parseJsonBlock(text);
+  return {
+    ...read,
+    facts: [],
+    sources: [],
+    web: false,
+    priceCheck: checkQuotedPrices(read, market),
+    quoteCheck: verifyQuotes(read.panel.baseRate.quotes, market),
+    model: j.model || NV_MODEL,
+    at: Date.now(),
+  };
+}
+
+async function claudeRead(market) {
   const c = getClient();
   const messages = [{ role: "user", content: marketBrief(market) }];
   let final;
@@ -134,6 +180,7 @@ export async function aiRead(market) {
   return {
     ...read,
     sources: sources.slice(0, 10),
+    web: true,
     priceCheck: checkQuotedPrices(read, market),
     quoteCheck: verifyQuotes(read.panel.baseRate.quotes, market),
     model: final.model || MODEL,

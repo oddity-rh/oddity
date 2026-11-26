@@ -225,7 +225,9 @@ async function viewMarket(query, isFind) {
         }</p>`
       : m.model === "actuarial" && m.factors
       ? waterfall(m)
-      : `<p class="sub">Run the AI panel below: it searches the news, checks the base rate and reads the rules before giving a probability.</p>`;
+      : m.ai
+      ? `<p class="sub">This price comes from the AI panel's read below: the base rate, the fine print and the chief forecaster's final call.</p>`
+      : `<p class="sub">Run the AI panel below: it checks the base rate and reads the rules before giving a probability.</p>`;
 
   view.innerHTML = `
     <section class="head">
@@ -315,27 +317,33 @@ function renderAi(m, s) {
         ${r.forNo.length ? `<b>For NO</b><ul>${r.forNo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.ruleNotes.length ? `<b>Rules to watch</b><ul>${r.ruleNotes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${r.facts.length ? `<b>Facts used</b><ul>${r.facts.map((f) => `<li>${esc(f.claim)} ${f.source ? `<a class="src" href="${esc(f.source)}" target="_blank" rel="noopener">source ↗</a>` : ""}</li>`).join("")}</ul>` : ""}
-        <p class="sub">Read ${ago(r.at)} by ${esc(r.model)}. ${qc?.total ? `${qc.verified} of ${qc.total} figures the analyst quoted match the live market data (${qc.integrity}%).` : r.priceCheck.checked ? `${r.priceCheck.checked - r.priceCheck.mismatched} of ${r.priceCheck.checked} market prices it quoted match the live data.` : ""}</p>
+        <p class="sub">Read ${ago(r.at)} by ${esc(modelName(r.model))}${r.web === false ? ", from the rules and market data only (no web search)" : ", with a live web search"}. ${qc?.total ? `${qc.verified} of ${qc.total} figures the analyst quoted match the live market data (${qc.integrity}%).` : r.priceCheck.checked ? `${r.priceCheck.checked - r.priceCheck.mismatched} of ${r.priceCheck.checked} market prices it quoted match the live data.` : ""}</p>
       </div>`;
     return;
   }
   if (!s?.ai) {
-    el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read the market in turn: a base-rate analyst, a trap devil for the fine print, and a chief forecaster who gives the final probability. Every figure they quote is checked against the live data. The two strongest gaps are read automatically each hour; details on the <a href="#/agents">$ODDS page</a>.</p>`;
+    el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read the market in turn: a base-rate analyst, a trap devil for the fine print, and a chief forecaster who gives the final probability. Every figure they quote is checked against the live data. The two strongest non-crypto gaps are read automatically each hour; details on the <a href="#/agents">$ODDS page</a>.</p>`;
     return;
   }
-  el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read this market in turn: a base-rate analyst (news search, how often this happens), a trap devil (the fine print), and a chief forecaster who gives the final probability and what would prove it wrong. Takes about a minute.</p>
+  el.innerHTML = `<h3>AI panel</h3><p class="sub">Three roles read this market in turn: a base-rate analyst (news search, how often this happens), a trap devil (the fine print), and a chief forecaster who gives the final probability and what would prove it wrong. Takes one to three minutes; you can keep reading the page meanwhile.</p>
     <button class="btn dark" id="aiBtn">Run the AI panel</button> <span class="sub" id="aiMsg"></span>`;
   $("#aiBtn").addEventListener("click", async () => {
     const btn = $("#aiBtn");
     btn.disabled = true;
-    $("#aiMsg").textContent = "Researching… this takes 30–90 seconds.";
+    const t0 = Date.now();
+    const tick = () => $("#aiMsg") && ($("#aiMsg").textContent = `The panel is reading this market… ${Math.round((Date.now() - t0) / 1000)}s (usually 1–3 min)`);
+    tick();
+    const timer = setInterval(tick, 1000);
     try {
       const out = await api("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: m.id, wallet: store.get("wallet", "") }) });
       m.ai = out.read;
       renderAi(m, s);
+      toast("AI panel finished");
     } catch (e) {
       btn.disabled = false;
       $("#aiMsg").textContent = e.message;
+    } finally {
+      clearInterval(timer);
     }
   });
 }
@@ -1508,6 +1516,13 @@ function flashNum(el, txt, up) {
   el.classList.add(up ? "flash-up" : "flash-down");
 }
 
+const modelName = (id) => {
+  const m = String(id || "");
+  if (/^claude/i.test(m)) return m.replace(/^claude-/i, "Claude ").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/\b\w/g, (c) => c.toUpperCase());
+  if (/nemotron/i.test(m)) return "NVIDIA Nemotron";
+  return m.split("/").pop();
+};
+
 /* ---------- toasts ---------- */
 
 function toast(msg) {
@@ -1711,7 +1726,7 @@ function viewMethod() {
         <section id="m0"><h3>01 Data</h3><p>Every 3 minutes we read about 2,400 live Polymarket markets (sports excluded) from the Gamma API, with best bid, best ask, volume and depth. Order books, trades, holders and wallets come from Polymarket's CLOB and public Data API. Crypto spot prices and volatility come from Coinbase. Nothing requires a login, and we never hold funds.</p></section>
         <section id="m1"><h3>02 Crypto price model</h3><p>For markets like “Will Bitcoin reach $100K by Friday”, we compute the chance from the live price, realised volatility over 12 and 300 days, and the time left. “Touch” markets use the chance of hitting the level at any moment; “close” markets use where the price finishes. A 10% weight on violent moves keeps the tails honest.</p></section>
         <section id="m2"><h3>03 Order-book signals</h3><p>Every other topic gets the crowd price corrected by four signals, each capped so none can move it far: where the live book's middle sits versus the last print (±4.5 pts), the longshot and lock-up bias (−6.5 to +7.5), partial reversal of a sharp 24h move on a busy, thin book (±8.5), and sibling outcomes that should add to 100% (±5.5). We call a trade only when the total move is at least 2.2 points and still worth more than 1¢ after paying half the spread. Markets closing within 6 hours are skipped.</p></section>
-        <section id="m3"><h3>04 AI panel</h3><p>On request, and for the two strongest gaps each hour, three roles read a market in turn: a base-rate analyst who searches the news, a trap devil who reads the rules, and a chief forecaster who gives the final probability and what would prove it wrong. Every figure the analyst quotes is checked against the live market data, and the match rate is shown.</p></section>
+        <section id="m3"><h3>04 AI panel</h3><p>On request, and for the two strongest non-crypto gaps each hour, three roles read a market in turn: a base-rate analyst who checks how often events like this happen, a trap devil who reads the rules, and a chief forecaster who gives the final probability and what would prove it wrong. Each read says which model wrote it and whether it searched the web. Every figure the analyst quotes is checked against the live market data, and the match rate is shown.</p></section>
         <section id="m4"><h3>05 Trade sizing</h3><p>Single trades use quarter-Kelly, capped at 10% of the bankroll. A slate sizes up to 8 picks together: each is shrunk by 1 ÷ √k when k picks share a topic, then the whole slate is scaled to your cap (55% by default), and the rest stays in cash. The order-book walk on each market shows the real average price for your size.</p></section>
         <section id="m5"><h3>06 Arbitrage</h3><p>Ladder breaks: a harder outcome priced above an easier one, so YES on the easier plus NO on the harder costs under $1 and pays at least $1. Baskets and outcome sums: in events where exactly one outcome wins, every YES together should cost $1; when the asks add to less, or the bids to more, there is a locked profit before fees.</p></section>
         <section id="m6"><h3>07 Risk checks</h3><p>Rule text is scanned for wording that has caught traders before: announcement versus release, judgement-based resolution, exact clock cutoffs, single-exchange candles, first print only, cancellation means NO, and late clarifications. The book adds wide spreads, thin depth, headline churn and long lock-ups. Each market gets a trap score from 0 to 98. UMA oracle proposals and disputes are shown as they happen.</p></section>
