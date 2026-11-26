@@ -581,7 +581,7 @@ async function viewRecord() {
     </div>
     <div class="detail">
       <div class="panel chart"><h3>Calibration</h3><p class="sub">Dots on the dashed line mean that when we say 30%, it happens about 30% of the time. Dot size shows how many forecasts sit in that bucket.</p>${rec.settled ? calibrationChart(rec.buckets) : `<div class="empty">Scores appear as soon as the first sealed markets settle. Daily crypto markets settle every day at noon ET.</div>`}</div>
-      <div class="panel"><h3>Verify a seal in your browser</h3><p class="sub">Pick an hour and a forecast. Your browser re-hashes it and walks the proof up to the published root, without trusting our server.</p>
+      <div class="panel"><h3>Verify a seal in your browser</h3><p class="sub">Pick an hour and a forecast. Your browser re-hashes it and walks the proof up to that hour's root on its own, so the check runs on your machine, not ours.</p>
         <label class="field">Sealed hour<select id="sealHour">${seals.map((e) => `<option value="${e.hour}">${new Date(e.hour * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC · ${e.count} forecasts</option>`).join("")}</select></label>
         <label class="field">Forecast<select id="sealLeaf"></select></label>
         <div id="verifyOut" class="sub"></div>

@@ -492,10 +492,10 @@ a.yrow:hover { background: var(--tint); }
   .yrow.wr { grid-template-columns: minmax(0, 1fr) 64px 80px 32px; }
   .yrow.wr > :nth-child(4), .yrow.wr > :nth-child(5), .yrow.wr > :nth-child(6) { display: none; }
   .yrow.wr > :nth-child(2), .yrow.wr > :nth-child(7) { display: block; }
-  .flow { grid-template-columns: 1fr; }
+  .flow { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
-  .detail { display: flex; flex-direction: column; gap: 0; }
+  .detail { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
   .detail > div { display: contents; }
   .detail .panel { order: 10; }
   .detail > div:first-child > .panel:first-child { order: 1; }
@@ -746,3 +746,11 @@ pre.code { position: relative; }
 .head-act { margin-top: 18px; }
 .head-act .star { margin: 0; }
 .head-act .btn { height: 34px; padding: 0 14px; font-size: 13px; }
+
+/* grid children may shrink below their content (long questions, code blocks) instead of widening the page */
+.grid > *, .detail > *, .panel { min-width: 0; }
+.panel pre.code { max-width: 100%; }
+.card-top > .tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-top > .ct-r { flex-shrink: 0; }
+/* hidden tooltips must not widen the page on phones */
+html, body { overflow-x: clip; }
