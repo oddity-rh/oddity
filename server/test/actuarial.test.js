@@ -57,3 +57,16 @@ test("kelly sizing pays half the spread", () => {
   assert.equal(k.side, "YES");
   assert.ok(Math.abs(k.entry - 0.51) < 1e-9);
 });
+
+import { findLadderBreaks } from "../models/structure.js";
+test("date ladders use the deadline in the question, not a shared endDate", () => {
+  const mk = (id, q, label, bid, ask) => ({ id, question: q, label, bid, ask, yes: (bid + ask) / 2, acceptingOrders: true, end: "2027-07-01T03:59:00Z", liquidity: 1000, volume24h: 100 });
+  const ev = { id: "e", title: "Next government formed by...?", markets: [mk("a", "Next government formed by November 30, 2026?", "November 30, 2026", 0.028, 0.029), mk("b", "Next government formed by June 30, 2027?", "June 30, 2027", 0.8, 0.83)] };
+  assert.equal(findLadderBreaks(ev).length, 0);
+  // A real break: the later deadline priced below the earlier one.
+  ev.markets[1].bid = 0.01; ev.markets[1].ask = 0.015;
+  ev.markets[0].bid = 0.2; ev.markets[0].ask = 0.21;
+  const b = findLadderBreaks(ev);
+  assert.equal(b.length, 1);
+  assert.equal(b[0].easier.id, "b");
+});

@@ -22,7 +22,13 @@ function ladderKind(market) {
   const q = market.question.toLowerCase();
   const lbl = market.label || "";
   // Date ladders: each market's own deadline is its endDate (labels often omit the year).
-  if (/\bby\b|\bbefore\b/.test(q) && labelDate(lbl) != null && market.end) return { axis: "date", key: Date.parse(market.end), harder: "lower" };
+  // Polymarket sometimes gives every market in the event the same final endDate, so a date
+  // written with its year in the question wins; otherwise fall back to the market's own endDate.
+  if (/\bby\b|\bbefore\b/.test(q) && labelDate(lbl) != null) {
+    const dated = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s*20\d\d/i.test(market.question) ? labelDate(market.question) : null;
+    const key = dated ?? (market.end ? Date.parse(market.end) : null);
+    return key == null ? null : { axis: "date", key, harder: "lower" };
+  }
   const n = labelNumber(lbl.replace(/[↑↓]/g, ""));
   if (n == null) return null;
   if (/↓|\bdip\b|\bbelow\b|\bless than\b|\bunder\b|\bfall\b|\bdrop\b/.test(q + lbl)) return { axis: "value", key: n, harder: "lower" };
@@ -47,6 +53,8 @@ export function findLadderBreaks(event) {
     list.sort((a, b) => (a.k.harder === "higher" ? a.k.key - b.k.key : b.k.key - a.k.key));
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
+        // Same deadline or same level: we cannot tell which is harder, so it is never a lock.
+        if (list[i].k.key === list[j].k.key) continue;
         const easy = list[i].m;
         const hard = list[j].m;
         // The harder YES pays only if the easier YES also pays.

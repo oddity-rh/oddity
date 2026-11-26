@@ -6,10 +6,19 @@ import zlib from "node:zlib";
 
 const dnsCache = new Map(); // host -> { ip, until }
 
-function dohResolve(host) {
+// Ask Cloudflare first, then Google, both by IP so the ISP's DNS is never involved.
+async function dohResolve(host) {
+  try {
+    return await dohAsk("1.1.1.1", host);
+  } catch {
+    return dohAsk("8.8.8.8", host, "/resolve");
+  }
+}
+
+function dohAsk(server, host, route = "/dns-query") {
   return new Promise((resolve, reject) => {
     const req = https.get(
-      { host: "1.1.1.1", path: `/dns-query?name=${encodeURIComponent(host)}&type=A`, headers: { accept: "application/dns-json" }, timeout: 8000 },
+      { host: server, servername: server === "8.8.8.8" ? "dns.google" : undefined, path: `${route}?name=${encodeURIComponent(host)}&type=A`, headers: { accept: "application/dns-json" }, timeout: 8000 },
       (res) => {
         let body = "";
         res.on("data", (c) => (body += c));
@@ -38,7 +47,12 @@ function lookup(host, opts, cb) {
       dnsCache.set(host, { ip, until: Date.now() + ttl * 1000 });
       done(ip);
     })
-    .catch(() => dns.lookup(host, opts, cb)); // fall back to system DNS
+    .catch((e) => {
+      // Keep using the last good address rather than trusting a rewritten system answer.
+      if (hit) return done(hit.ip);
+      if (/robinhood\.com$/.test(host)) return cb(e);
+      dns.lookup(host, opts, cb);
+    });
 }
 
 const agent = new https.Agent({ keepAlive: true, maxSockets: 16, lookup });
@@ -63,5 +77,34 @@ export function getJson(url, { timeout = 20000, headers = {} } = {}) {
     });
     req.on("timeout", () => req.destroy(new Error(`Timeout ${url}`)));
     req.on("error", reject);
+  });
+}
+
+// Raw HTTPS request over the same DoH-resolving agent, used as the transport for the chain RPC.
+export function rawRequest(url, { method = "GET", headers = {}, body = null, timeout = 20000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = https.request({ host: u.hostname, port: u.port || 443, path: u.pathname + u.search, method, headers, agent, timeout }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        let buf = Buffer.concat(chunks);
+        const enc = String(res.headers["content-encoding"] || "");
+        try {
+          if (enc.includes("gzip")) buf = zlib.gunzipSync(buf);
+          else if (enc.includes("br")) buf = zlib.brotliDecompressSync(buf);
+          else if (enc.includes("deflate")) buf = zlib.inflateSync(buf);
+        } catch (e) {
+          return reject(e);
+        }
+        const headers = { ...res.headers };
+        delete headers["content-encoding"];
+        resolve({ statusCode: res.statusCode, statusMessage: res.statusMessage || "", headers, body: new Uint8Array(buf) });
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error(`Timeout ${u.hostname}`)));
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
   });
 }

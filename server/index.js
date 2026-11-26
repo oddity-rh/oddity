@@ -166,7 +166,13 @@ async function api(req, res, url) {
     const d = ledger.epochDetail(p.split("/").pop());
     return d ? send(res, 200, d) : send(res, 404, { error: "No sealed epoch for that hour" });
   }
-  if (p === "/api/tier") return send(res, 200, { ...(await tierOf(qs.get("wallet") || "")), tiers: TIERS, token: token() });
+  if (p === "/api/tier") {
+    try {
+      return send(res, 200, { ...(await tierOf(qs.get("wallet") || "")), tiers: TIERS, token: token() });
+    } catch {
+      return send(res, 502, { error: "Robinhood Chain did not answer, so we could not read this balance. Try again in a moment." });
+    }
+  }
   if (p === "/api/ai" && req.method === "POST") {
     const body = await readBody(req);
     try {

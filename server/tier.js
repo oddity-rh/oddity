@@ -1,7 +1,8 @@
 // $VERNIER holder tiers: read-only balance lookup, no wallet connection.
 import fs from "node:fs";
 import path from "node:path";
-import { JsonRpcProvider, Contract, isAddress, formatUnits, id as topicId, getAddress } from "ethers";
+import { JsonRpcProvider, FetchRequest, Contract, isAddress, formatUnits, id as topicId, getAddress } from "ethers";
+import { rawRequest } from "./net.js";
 
 const TOKEN_FILE = path.resolve(process.env.Vernier_DATA || "data", "token.json");
 export const TIERS = [
@@ -13,7 +14,7 @@ export const TIERS = [
 export function token() {
   try {
     const t = JSON.parse(fs.readFileSync(TOKEN_FILE, "utf8"));
-    return isAddress(t.ca || "") ? { ca: t.ca, symbol: t.symbol || "Vernier", decimals: t.decimals ?? 18 } : null;
+    return isAddress(t.ca || "") ? { ca: t.ca, symbol: t.symbol || "VERNIER", decimals: t.decimals ?? 18 } : null;
   } catch {
     return null;
   }
@@ -21,11 +22,18 @@ export function token() {
 
 let provider = null;
 const balCache = new Map();
-const rpc = () => (provider ||= new JsonRpcProvider(process.env.RH_RPC_URL || "https://rpc.mainnet.chain.robinhood.com", Number(process.env.CHAIN_ID || 4663), { staticNetwork: true }));
+// The chain RPC goes through our DoH transport, so a rewritten ISP DNS answer cannot break it.
+const rpc = () => {
+  if (provider) return provider;
+  const req = new FetchRequest(process.env.RH_RPC_URL || "https://rpc.mainnet.chain.robinhood.com");
+  req.timeout = 15000;
+  req.getUrlFunc = (r) => rawRequest(r.url, { method: r.method, headers: r.headers, body: r.body ? Buffer.from(r.body) : null, timeout: 15000 });
+  return (provider = new JsonRpcProvider(req, Number(process.env.CHAIN_ID || 4663), { staticNetwork: true }));
+};
 
 /* Burn pass: burn BURN_MIN $VERNIER to the dead address, paste the tx, get the top tier for 7 days. */
 export const BURN_MIN = Number(process.env.BURN_MIN || 100_000);
-export const BURN_DAYS = 7;
+export const BURN_DAYS = Number(process.env.BURN_DAYS || 7);
 const BURN_FILE = path.resolve(process.env.Vernier_DATA || "data", "burns.json");
 const DEAD = ["0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000000"];
 const TRANSFER = topicId("Transfer(address,address,uint256)");
@@ -81,8 +89,12 @@ async function claimBurnOnce(txHash) {
   if (!burner) throw Object.assign(new Error("No $VERNIER transfer to the dead address in this transaction."), { status: 422 });
   if (amount < BURN_MIN) throw Object.assign(new Error(`Burned ${Math.round(amount).toLocaleString("en-US")}; a pass needs ${BURN_MIN.toLocaleString("en-US")}.`), { status: 422 });
   const block = await rpc().getBlock(r.blockNumber);
-  const start = Math.max(Date.now(), (activePass(burner)?.expires || 0));
-  const rec = { tx, burner, amount, at: (block?.timestamp || Date.now() / 1000) * 1000, expires: start + BURN_DAYS * 86_400_000 };
+  // A burn buys BURN_DAYS from the moment it happened, stacked after any pass still running.
+  const at = (block?.timestamp || Date.now() / 1000) * 1000;
+  const start = Math.max(at, activePass(burner)?.expires || 0);
+  const expires = start + BURN_DAYS * 86_400_000;
+  if (expires <= Date.now()) throw Object.assign(new Error(`This burn is older than ${BURN_DAYS} days, so its pass has already run out. Burn again for a new pass.`), { status: 422 });
+  const rec = { tx, burner, amount, at, expires };
   burns.push(rec);
   saveBurns(burns);
   balCache.clear();
@@ -91,6 +103,7 @@ async function claimBurnOnce(txHash) {
 
 export async function tierOf(wallet) {
   const t = token();
+  if (wallet && DEAD.includes(String(wallet).toLowerCase())) wallet = "";
   if (!t || !isAddress(wallet || "")) return { ...TIERS[0], balance: 0, wallet: isAddress(wallet || "") ? wallet : null };
   const key = `${t.ca}:${wallet.toLowerCase()}`;
   const hit = balCache.get(key);
