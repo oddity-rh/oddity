@@ -1,0 +1,13 @@
+{
+  "name": "oddity-cli",
+  "version": "0.1.0",
+  "description": "Oddity in your terminal: Polymarket markets priced by a real model, price gaps after fees, arbitrage, fine-print traps, Kelly slates, wallet checks, and an MCP bridge for AI agents.",
+  "type": "module",
+  "bin": { "oddity": "oddity.js" },
+  "files": ["oddity.js", "README.md"],
+  "engines": { "node": ">=18" },
+  "keywords": ["polymarket", "prediction-markets", "odds", "arbitrage", "kelly", "mcp", "cli", "ai-agents", "oddity"],
+  "homepage": "https://oddityrh.trade",
+  "license": "MIT",
+  "scripts": { "prepack": "cp ../bin/oddity.js ./oddity.js && chmod +x ./oddity.js" }
+}
