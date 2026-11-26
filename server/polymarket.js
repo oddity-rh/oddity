@@ -121,19 +121,31 @@ async function page(params) {
 
 // Live non-sports events ranked by 24h volume, plus every live crypto-price event.
 export async function fetchUniverse() {
-  const [a, b, c, cp] = await Promise.all([
-    page({ limit: "100", offset: "0" }),
-    page({ limit: "100", offset: "100" }),
-    page({ limit: "100", offset: "200" }).catch(() => []),
-    page({ limit: "80", tag_slug: "crypto-prices" }).catch(() => []),
-  ]);
+  // Pages are fetched one at a time and shrunk to our own shape straight away: a raw Gamma
+  // page of 100 events is ~60 MB once parsed, and holding several at once overflows the
+  // server's memory limit.
+  const plan = [
+    ...[0, 50, 100, 150, 200, 250].map((offset) => ({ params: { limit: "50", offset: String(offset) }, optional: offset >= 200 })),
+    { params: { limit: "40", tag_slug: "crypto-prices" }, optional: true },
+    { params: { limit: "40", offset: "40", tag_slug: "crypto-prices" }, optional: true },
+  ];
   const seen = new Set();
   const out = [];
-  for (const e of [...a, ...b, ...c, ...cp]) {
-    if (!e || seen.has(e.id) || isSports(e)) continue;
-    seen.add(e.id);
-    const ev = normalizeEvent(e);
-    if (ev.markets.length) out.push(ev);
+  for (const { params, optional } of plan) {
+    let raw;
+    try {
+      raw = await page(params);
+    } catch (e) {
+      if (!optional) throw e;
+      continue;
+    }
+    for (const e of raw) {
+      if (!e || seen.has(e.id) || isSports(e)) continue;
+      seen.add(e.id);
+      const ev = normalizeEvent(e);
+      if (ev.markets.length) out.push(ev);
+    }
+    raw = null;
   }
   return out;
 }
