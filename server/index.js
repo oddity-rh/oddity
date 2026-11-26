@@ -26,19 +26,38 @@ function send(res, status, body, type = "application/json; charset=utf-8", extra
 const readBody = (req) =>
   new Promise((resolve, reject) => {
     let b = "";
+    let over = false;
     req.on("data", (c) => {
+      if (over) return;
       b += c;
-      if (b.length > 1e5) req.destroy();
+      if (b.length > 1e5) (over = true), reject(Object.assign(new Error("Request is too large"), { status: 413 }));
     });
     req.on("end", () => {
+      if (over) return;
       try {
         resolve(b ? JSON.parse(b) : {});
       } catch {
-        reject(new Error("Invalid JSON body"));
+        reject(Object.assign(new Error("Invalid JSON body"), { status: 400 }));
       }
     });
   });
-const clientIp = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+// Only trust forwarding headers when the request came through our own proxy on this machine,
+// and then take the address the proxy saw, not anything the visitor typed into the header.
+const clientIp = (req) => {
+  const sock = String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+  if (sock !== "127.0.0.1" && sock !== "::1") return sock;
+  const real = String(req.headers["x-real-ip"] || "").trim();
+  if (real) return real;
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",").map((x) => x.trim()).filter(Boolean);
+  return fwd.at(-1) || sock;
+};
+const clampNum = (v, lo, hi, dflt) => {
+  const n = Number(v);
+  return v == null || v === "" || !Number.isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n));
+};
+const clampInt = (v, lo, hi, dflt) => Math.round(clampNum(v, lo, hi, dflt));
+// Hard ceiling on paid AI reads per day across every visitor, whatever their tier.
+const AI_DAILY_CAP = Number(process.env.AI_DAILY_CAP || 100);
 
 export async function runAiRead(id, wallet, ip) {
   const st = engine.getState();
@@ -48,8 +67,21 @@ export async function runAiRead(id, wallet, ip) {
   if (cachedRead && Date.now() - cachedRead.at < 6 * 3_600_000) return { read: cachedRead, cached: true };
   if (!aiEnabled()) throw Object.assign(new Error("AI reads are not available right now"), { status: 503 });
   const tier = await tierOf(wallet).catch(() => ({ ...TIERS[0] }));
-  const q = takeQuota(tier.wallet || ip, tier.aiPerDay);
-  if (!q.ok) throw Object.assign(new Error(`Daily AI read limit reached (${q.limit}/day for ${tier.name}). Holding more $VERNIER raises it.`), { status: 429 });
+  // A typed wallet is not proof of ownership, so the visitor's network address is always charged too.
+  // Holders get their tier's allowance, but never more than that per address.
+  const keys = [`ip:${ip}`, ...(tier.wallet ? [`w:${tier.wallet.toLowerCase()}`] : [])];
+  const all = takeQuota("all", AI_DAILY_CAP);
+  if (!all.ok) throw Object.assign(new Error("Today's AI reads are used up. They reset at 00:00 UTC."), { status: 429 });
+  const taken = [];
+  let q = null;
+  for (const k of keys) {
+    const r = (q = takeQuota(k, tier.aiPerDay));
+    if (!r.ok) {
+      for (const t of [...taken, "all"]) refundQuota(t);
+      throw Object.assign(new Error(`Daily AI read limit reached (${tier.aiPerDay}/day for ${tier.name}). Holding more $VERNIER raises it.`), { status: 429 });
+    }
+    taken.push(k);
+  }
   if (!pendingAi.has(m.id)) {
     pendingAi.set(
       m.id,
@@ -61,7 +93,7 @@ export async function runAiRead(id, wallet, ip) {
   try {
     return { read: await pendingAi.get(m.id), cached: false, quota: q };
   } catch (e) {
-    refundQuota(tier.wallet || ip);
+    for (const k of [...keys, "all"]) refundQuota(k);
     console.error("[ai]", e.status || "", e.message);
     throw Object.assign(new Error("AI reads are paused for a moment. Your daily count was not used. Try again later."), { status: 503 });
   }
@@ -71,7 +103,7 @@ async function api(req, res, url) {
   const p = url.pathname;
   const qs = url.searchParams;
   if (p === "/api/summary") return send(res, 200, { ...engine.summary(), ai: aiEnabled(), token: token(), ledger: ledger.stats(), error: engine.getState().error });
-  if (p === "/api/board") return send(res, 200, engine.board({ domain: qs.get("domain") || "all", model: qs.get("model") || "all", onlyGaps: qs.get("gaps") === "1", limit: Math.min(200, Number(qs.get("limit") || 80)) }));
+  if (p === "/api/board") return send(res, 200, engine.board({ domain: qs.get("domain") || "all", model: qs.get("model") || "all", onlyGaps: qs.get("gaps") === "1", limit: clampInt(qs.get("limit"), 1, 200, 80) }));
   if (p === "/api/market") {
     const v = await engine.lookup(qs.get("q") || qs.get("id") || "");
     return v ? send(res, 200, v) : send(res, 404, { error: "No live market matched. Paste a polymarket.com/event/… link or a few words from the question." });
@@ -111,9 +143,9 @@ async function api(req, res, url) {
       return send(res, e.status || 502, { error: e.status ? e.message : "Polymarket did not answer in time. Try again in a moment." });
     }
   }
-  if (p === "/api/traps") return send(res, 200, engine.trapRadar({ domain: qs.get("domain") || "all", limit: Math.min(80, Number(qs.get("limit") || 40)) }));
-  if (p === "/api/negrisk") return send(res, 200, engine.negRisk({ mode: qs.get("mode") || "all", limit: Math.min(80, Number(qs.get("limit") || 40)) }));
-  if (p === "/api/slate") return send(res, 200, engine.slate({ ids: String(qs.get("ids") || "").split(",").filter(Boolean).slice(0, 8), bankroll: Number(qs.get("bankroll") || 1000), cap: Number(qs.get("cap") || 0.55) }));
+  if (p === "/api/traps") return send(res, 200, engine.trapRadar({ domain: qs.get("domain") || "all", limit: clampInt(qs.get("limit"), 1, 80, 40) }));
+  if (p === "/api/negrisk") return send(res, 200, engine.negRisk({ mode: qs.get("mode") || "all", limit: clampInt(qs.get("limit"), 1, 80, 40) }));
+  if (p === "/api/slate") return send(res, 200, engine.slate({ ids: String(qs.get("ids") || "").split(",").filter(Boolean).slice(0, 8), bankroll: clampNum(qs.get("bankroll"), 10, 10_000_000, 1000), cap: clampNum(qs.get("cap"), 0.05, 0.9, 0.55) }));
   if (p === "/api/burns" && req.method === "POST") {
     const body = await readBody(req);
     try {
@@ -129,7 +161,7 @@ async function api(req, res, url) {
   if (p === "/api/books") return send(res, 200, engine.getState().books.slice(0, 100));
   if (p === "/api/fineprint") return send(res, 200, engine.getState().fine);
   if (p === "/api/record") return send(res, 200, ledger.trackRecord());
-  if (p === "/api/seals") return send(res, 200, ledger.epochs(Number(qs.get("limit") || 48)));
+  if (p === "/api/seals") return send(res, 200, ledger.epochs(clampInt(qs.get("limit"), 1, 500, 48)));
   if (p.startsWith("/api/seals/")) {
     const d = ledger.epochDetail(p.split("/").pop());
     return d ? send(res, 200, d) : send(res, 404, { error: "No sealed epoch for that hour" });
@@ -169,8 +201,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     return serveStatic(res, url.pathname);
   } catch (e) {
-    console.error(e);
-    return send(res, 500, { error: e.message });
+    if (!e.status) console.error(e);
+    return send(res, e.status || 500, { error: e.status ? e.message : "Something went wrong on our side. Try again in a moment." });
   }
 });
 
@@ -186,6 +218,7 @@ async function autoPanel() {
   for (const r of picks) {
     const m = st.byMarket.get(r.id);
     if (!m) continue;
+    if (!takeQuota("all", AI_DAILY_CAP).ok) break;
     try {
       engine.setAiRead(m.id, await aiRead({ ...m, ...r, description: m.description }));
       console.log("[panel] read", r.question.slice(0, 60));

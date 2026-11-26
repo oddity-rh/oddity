@@ -1273,13 +1273,13 @@ async function viewTraders() {
     .then((rows) => {
       ($("#lb") || {}).innerHTML = `<h3>Leaderboard · ${PERIOD_L[f.period]} · ${CAT_L[f.category]}</h3><p class="sub">Profit and volume over the period. Return is profit divided by volume traded: high return on low volume often means a few big bets, not a repeatable edge.</p>
         <div class="ytable lbt"><div class="yrow yh"><span>#</span><span>Trader</span><span class="r">Profit</span><span class="r">Volume</span><span class="r">Return</span></div>
-        ${rows.map((r) => `<a class="yrow" href="#/wallet/${r.wallet}"><span class="mono">${r.rank}</span><span class="ym"><b>${esc(r.name)}${r.verified ? " ✓" : ""}</b><small class="mono">${r.wallet.slice(0, 6)}…${r.wallet.slice(-4)}</small></span><b class="r mono ${r.pnl >= 0 ? "up" : "down"}">${r.pnl >= 0 ? "+" : "−"}${usd(Math.abs(r.pnl))}</b><span class="r mono">${usd(r.volume)}</span><span class="r mono">${r.roi == null ? "–" : pct(r.roi)}</span></a>`).join("")}</div>`;
+        ${rows.map((r) => `<a class="yrow" href="#/wallet/${esc(r.wallet)}"><span class="mono">${r.rank}</span><span class="ym"><b>${esc(r.name)}${r.verified ? " ✓" : ""}</b><small class="mono">${r.wallet.slice(0, 6)}…${r.wallet.slice(-4)}</small></span><b class="r mono ${r.pnl >= 0 ? "up" : "down"}">${r.pnl >= 0 ? "+" : "−"}${usd(Math.abs(r.pnl))}</b><span class="r mono">${usd(r.volume)}</span><span class="r mono">${r.roi == null ? "–" : pct(r.roi)}</span></a>`).join("")}</div>`;
     })
     .catch((e) => (($("#lb") || {}).innerHTML = errorBox(e)));
   api(`/api/wins?period=${f.period === "day" ? "week" : f.period}&category=${f.category}`)
     .then((rows) => {
       ($("#wins") || {}).innerHTML = `<h3>Biggest single wins</h3><p class="sub">Largest profits on one market that resolved ${f.period === "all" ? "ever" : f.period === "month" ? "this month" : "this week"}.</p>
-        ${rows.map((r) => `<div class="fm"><a href="#/wallet/${r.wallet}">${esc(r.name)}</a><div class="f2"><span class="grow">${esc(r.title)}</span><b class="mono up">+${usd(r.pnl)}</b></div><div class="f2 sub"><span>Staked ${usd(r.staked)} → paid ${usd(r.paid)}${r.multiple ? ` (${r.multiple.toFixed(1)}×)` : ""}</span></div></div>`).join("") || `<p class="sub">No resolved wins in this window.</p>`}`;
+        ${rows.map((r) => `<div class="fm"><a href="#/wallet/${esc(r.wallet)}">${esc(r.name)}</a><div class="f2"><span class="grow">${esc(r.title)}</span><b class="mono up">+${usd(r.pnl)}</b></div><div class="f2 sub"><span>Staked ${usd(r.staked)} → paid ${usd(r.paid)}${r.multiple ? ` (${r.multiple.toFixed(1)}×)` : ""}</span></div></div>`).join("") || `<p class="sub">No resolved wins in this window.</p>`}`;
     })
     .catch((e) => (($("#wins") || {}).innerHTML = errorBox(e)));
 }

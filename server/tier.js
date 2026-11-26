@@ -48,7 +48,19 @@ export function activePass(wallet) {
 export function recentBurns(limit = 20) {
   return loadBurns().sort((a, b) => b.at - a.at).slice(0, limit);
 }
+const claiming = new Set();
 export async function claimBurn(txHash) {
+  const key = String(txHash || "").toLowerCase();
+  if (claiming.has(key)) throw Object.assign(new Error("This burn is already being checked."), { status: 409 });
+  claiming.add(key);
+  try {
+    return await claimBurnOnce(txHash);
+  } finally {
+    claiming.delete(key);
+  }
+}
+
+async function claimBurnOnce(txHash) {
   const t = token();
   if (!t) throw Object.assign(new Error("$VERNIER is not live yet, so there is nothing to burn."), { status: 409 });
   if (!/^0x[0-9a-fA-F]{64}$/.test(txHash || "")) throw Object.assign(new Error("Paste a full transaction hash (0x + 64 characters)."), { status: 400 });

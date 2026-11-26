@@ -2,3 +2,5 @@ node_modules
 data/*.json
 !data/token.example.json
 .env
+.env*
+!.env.example
