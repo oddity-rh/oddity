@@ -21,8 +21,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
+  <script>try{if(!/[?&]intro\b/.test(location.search)&&(sessionStorage.getItem("oddity:intro")||matchMedia("(prefers-reduced-motion: reduce)").matches))document.documentElement.classList.add("no-intro")}catch(e){document.documentElement.classList.add("no-intro")}</script>
 </head>
 <body>
+  <div id="intro" aria-hidden="true">
+    <div class="intro-lock"><svg class="intro-mark" viewBox="0 0 24 24" width="64" height="64"></svg><span class="intro-word"><i>O</i><i>d</i><i>d</i><i>i</i><i>t</i><i>y</i></span></div>
+    <div class="intro-status mono"></div>
+  </div>
+  <script src="/intro.js?v=4"></script>
   <header class="top" id="top">
     <div class="top-in">
       <a class="brand" href="#/" aria-label="Oddity home">

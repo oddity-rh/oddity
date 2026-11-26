@@ -754,3 +754,14 @@ pre.code { position: relative; }
 .card-top > .ct-r { flex-shrink: 0; }
 /* hidden tooltips must not widen the page on phones */
 html, body { overflow-x: clip; }
+
+/* ---------- opening (web/intro.js): proportions match .brand so it lands on it exactly ---------- */
+#intro { position: fixed; inset: 0; z-index: 200; background: #fff; display: grid; place-items: center; cursor: default; }
+.no-intro #intro { display: none; }
+.intro-lock { display: flex; align-items: center; gap: 25.6px; transform-origin: 0 0; color: var(--ink); will-change: transform; }
+.intro-mark { display: block; overflow: visible; transform-origin: 50% 50%; }
+.intro-mark circle { fill: currentColor; }
+.intro-word { display: inline-flex; overflow: hidden; font: 600 48px/1.55 var(--sans); letter-spacing: -0.02em; }
+.intro-word i { display: inline-block; font-style: normal; transform: translateY(105%); }
+.intro-status { position: absolute; left: 0; right: 0; top: calc(50% + 66px); text-align: center; font-size: 12px; letter-spacing: 0.02em; color: var(--soft); opacity: 0; }
+
