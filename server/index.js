@@ -176,9 +176,10 @@ const server = http.createServer(async (req, res) => {
 
 // Each hour the panel reads the two strongest gaps that have no fresh AI read yet.
 let lastAutoHour = 0;
+let panelPausedUntil = 0;
 async function autoPanel() {
   const hour = Math.floor(Date.now() / 3_600_000);
-  if (!aiEnabled() || hour === lastAutoHour) return;
+  if (!aiEnabled() || hour === lastAutoHour || Date.now() < panelPausedUntil) return;
   lastAutoHour = hour;
   const st = engine.getState();
   const picks = engine.board({ onlyGaps: true, limit: 40 }).filter((r) => r.model !== "ai-read" && !engine.getAiRead(r.id)).slice(0, 2);
@@ -189,7 +190,13 @@ async function autoPanel() {
       engine.setAiRead(m.id, await aiRead({ ...m, ...r, description: m.description }));
       console.log("[panel] read", r.question.slice(0, 60));
     } catch (e) {
-      console.warn("[panel]", e.message);
+      console.warn("[panel]", e.message.slice(0, 120));
+      // An unfunded or rejected key will fail every time; stop spending requests for a day.
+      if (/credit balance|invalid x-api-key|authentication/i.test(e.message)) {
+        panelPausedUntil = Date.now() + 24 * 3_600_000;
+        console.warn("[panel] paused 24h: the AI key cannot be used");
+        break;
+      }
     }
   }
 }
@@ -208,6 +215,6 @@ server.listen(PORT, () => {
   loop();
   setInterval(loop, 3 * 60_000);
   setInterval(() => ledger.settle().then((n) => n && console.log(`[ledger] settled ${n}`)).catch((e) => console.warn("[ledger]", e.message)), 20 * 60_000);
-  setTimeout(() => ledger.settle().catch(() => {}), 30_000);
+  setTimeout(() => ledger.settle().then((n) => console.log(`[ledger] settled ${n}`)).catch((e) => console.warn("[ledger]", e.message)), 30_000);
 });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => (ledger.flush(), process.exit(0)));

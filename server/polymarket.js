@@ -75,6 +75,7 @@ export function normalizeMarket(m, event) {
     negRisk: Boolean(m.negRisk),
     umaStatuses: arr(m.umaResolutionStatuses),
     feesEnabled: Boolean(m.feesEnabled),
+    ...feeTerms(m),
     rewardsDaily: arr(m.clobRewards).reduce((t, r) => t + num(r.rewardsDailyRate, 0), 0),
     rewardsMinSize: num(m.rewardsMinSize, 0),
     rewardsMaxSpread: num(m.rewardsMaxSpread, 0), // in cents from the midpoint
@@ -142,16 +143,33 @@ export async function fetchEventBySlug(slug) {
   return res && res[0] ? normalizeEvent(res[0]) : null;
 }
 
-// Fetch markets by id (closed or not) — used to settle the track record.
+// Fetch closed markets by id, used to settle the track record. Gamma hides closed markets
+// unless asked with closed=true. One slow batch must not sink the rest, so each is retried alone.
 export async function fetchMarketsById(ids) {
   const out = [];
-  for (let i = 0; i < ids.length; i += 40) {
-    const q = ids.slice(i, i + 40).map((id) => `id=${encodeURIComponent(id)}`).join("&");
-    const res = await getJson(`${GAMMA}/markets?${q}&limit=40`);
-    out.push(...res);
+  for (let i = 0; i < ids.length; i += 20) {
+    const q = ids.slice(i, i + 20).map((id) => `id=${encodeURIComponent(id)}`).join("&");
+    for (let t = 0; t < 3; t++) {
+      try {
+        out.push(...(await getJson(`${GAMMA}/markets?${q}&closed=true&limit=20`, { timeout: 20000 })));
+        break;
+      } catch (e) {
+        if (t === 2) console.warn("[ledger] batch skipped:", e.message.slice(0, 80));
+        else await new Promise((r) => setTimeout(r, 1000 * (t + 1)));
+      }
+    }
   }
   return out;
 }
+
+// Taker fee per share is rate × (p × (1 − p))^exponent, read from the market's own schedule.
+function feeTerms(m) {
+  let f = m.feeSchedule;
+  if (typeof f === "string") try { f = JSON.parse(f); } catch { f = null; }
+  if (!m.feesEnabled || !f) return { feeRate: 0, feeExp: 1 };
+  return { feeRate: num(f.rate, 0), feeExp: num(f.exponent, 1) || 1 };
+}
+export const takerFee = (m, p) => (m.feeRate && p > 0 && p < 1 ? m.feeRate * (p * (1 - p)) ** (m.feeExp || 1) : 0);
 
 // Returns 1 (YES), 0 (NO) or null if not settled cleanly.
 export function settledOutcome(rawMarket) {

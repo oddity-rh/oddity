@@ -1,5 +1,5 @@
 // Scanner: pulls the market universe, prices what we can model, and builds the boards.
-import { fetchUniverse, fetchEventBySlug, parseQuery, DOMAIN_LIST } from "./polymarket.js";
+import { fetchUniverse, fetchEventBySlug, parseQuery, DOMAIN_LIST, takerFee } from "./polymarket.js";
 import { modelCryptoMarket, parseCryptoQuestion } from "./models/crypto.js";
 import { findLadderBreaks, bookSums, finePrint, edgeAgainstBook, kellyStake } from "./models/structure.js";
 import { noteForecast, sealHour } from "./ledger.js";
@@ -44,9 +44,17 @@ export function priceRow(m, priced) {
   const cal = priced?.cal || null;
   // Actuarial rows size the trade from the calibrated price: half the spread paid, quarter-Kelly.
   if (cal) e = cal.verdict === "buy_yes" || cal.verdict === "buy_no" ? { side: cal.kelly.side, price: cal.kelly.entry, edge: cal.kelly.netEdge, winProb: cal.kelly.winProb } : { side: null, price: null, edge: cal.kelly.netEdge, winProb: null };
+  // Taker fees come out of the edge before anything is called a trade.
+  const fee = e?.side ? takerFee(m, e.price) : 0;
+  if (e?.side && fee) {
+    e = { ...e, edge: e.edge - fee, price: e.price };
+    if (cal && e.edge <= 0.01) e = { side: null, price: null, edge: e.edge, winProb: null };
+  }
   const tl = traps(m);
   return {
     id: m.id,
+    fee,
+    feeRate: m.feeRate || 0,
     conditionId: m.conditionId,
     question: m.question,
     label: m.label,
@@ -71,11 +79,11 @@ export function priceRow(m, priced) {
     entry: e?.price ?? null,
     edge: e?.edge ?? null,
     winProb: e?.winProb ?? null,
-    kelly: e?.side ? kellyStake({ winProb: e.winProb, price: e.price }) : null,
+    kelly: e?.side ? kellyStake({ winProb: e.winProb, price: Math.min(0.999, e.price + fee) }) : null,
     fine: finePrint(m),
     traps: tl,
     trap: trapScore(tl),
-    verdict: cal?.verdict || (fair == null ? null : e?.side && e.edge >= MIN_EDGE ? (e.side === "YES" ? "buy_yes" : "buy_no") : "efficient"),
+    verdict: cal ? (e?.side ? cal.verdict : cal.verdict === "buy_yes" || cal.verdict === "buy_no" ? "efficient" : cal.verdict) : (fair == null ? null : e?.side && e.edge >= MIN_EDGE ? (e.side === "YES" ? "buy_yes" : "buy_no") : "efficient"),
     confidence: cal?.confidence ?? null,
     factors: cal?.factors || null,
     sibling: cal?.sibling || null,
@@ -184,6 +192,19 @@ export function board({ domain = "all", onlyGaps = false, limit = 60, model = "a
 }
 
 // Look up a market by Polymarket URL, slug, market id, or free text.
+// Lowercase, drop $ and thousands commas, expand 100k / 1.5m / 2b into plain numbers.
+function normText(t) {
+  return String(t || "")
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3}\b)/g, "$1")
+    .replace(/\$/g, "")
+    .replace(/(\d+(?:\.\d+)?)\s*([kmb])\b/g, (_, n, u) => String(Math.round(Number(n) * { k: 1e3, m: 1e6, b: 1e9 }[u])))
+    .replace(/[^a-z0-9.\s]/g, " ")
+    .replace(/\.(?!\d)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export async function lookup(query) {
   const q = String(query || "").trim();
   if (state.byMarket.has(q)) return marketView(state.byMarket.get(q));
@@ -198,12 +219,17 @@ export async function lookup(query) {
     }
   }
   if (p.text) {
-    const words = p.text.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+    const words = normText(p.text).split(" ").filter((w) => w.length > 2 || /^\d+$/.test(w));
+    if (!words.length) return null;
     let best = null;
     for (const m of state.byMarket.values()) {
-      const hay = `${m.eventTitle} ${m.question} ${m.label}`.toLowerCase();
-      const score = words.filter((w) => hay.includes(w)).length;
-      if (score && (!best || score > best.score || (score === best.score && m.volume24h > best.m.volume24h))) best = { m, score };
+      const hay = ` ${normText(`${m.eventTitle} ${m.question} ${m.label}`)} `;
+      // Whole words and numbers count double, so "100k" finds $100,000 and not $1,000.
+      const score = words.reduce((t, w) => t + (hay.includes(` ${w} `) ? 2 : /^\d+$/.test(w) ? 0 : hay.includes(w) ? 1 : 0), 0);
+      if (!score) continue;
+      const all = words.every((w) => hay.includes(` ${w} `) || (!/^\d+$/.test(w) && hay.includes(w)));
+      const key = [all ? 1 : 0, score, m.volume24h];
+      if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && (key[1] > best.key[1] || (key[1] === best.key[1] && key[2] > best.key[2])))) best = { m, key };
     }
     if (best) return marketView(best.m);
   }

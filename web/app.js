@@ -232,7 +232,7 @@ async function viewMarket(query, isFind) {
       <p class="crumb"><a href="#/board">← Price gaps</a><span>·</span><span>${esc(m.domain?.label || "")}</span></p>
       <h1 class="q-title">${esc(m.question)}</h1>
       <p class="sub">${esc(m.eventTitle)} · closes in ${timeLeft(m.daysLeft)} · <a href="${esc(m.url)}" target="_blank" rel="noopener" class="link">Open on Polymarket ↗</a></p>
-      <div class="head-act">${starBtn(m.id, m.yes, true)}<button class="btn ghost" data-copy="${esc(location.origin + "/#/m/" + m.id)}" data-msg="Link copied">Copy link</button></div>
+      <div class="head-act">${starBtn(m.id, m.yes, true)}<button class="btn" data-copy="${esc(location.origin + "/#/m/" + m.id)}" data-msg="Link copied">Copy link</button></div>
     </section>
     <div class="mbar" id="mbar" aria-hidden="true"><div class="mbar-in">
       <span class="mbar-q">${esc(m.question)}</span>
@@ -246,7 +246,7 @@ async function viewMarket(query, isFind) {
           <div class="big"><div><small>Market says</small><b>${pct(m.yes)}</b></div><div class="ours"><small>Vernier says</small><b>${pct(m.fair ?? m.ai?.probability)}</b></div></div>
           ${scale(m.yes, m.fair ?? m.ai?.probability ?? null, m.side)}
           ${actionLine(m, s?.minEdge)}
-          <div class="meta"><span>Best buy (ask) <b>${cents(m.ask)}</b></span><span>Best sell (bid) <b>${cents(m.bid)}</b></span><span>24h move <b>${m.change1d >= 0 ? "+" : ""}${cents(m.change1d)}</b></span><span>24h volume <b>${usd(m.volume24h)}</b></span><span>Order book depth <b>${usd(m.liquidity)}</b></span></div>
+          <div class="meta"><span>Best buy (ask) <b>${cents(m.ask)}</b></span><span>Best sell (bid) <b>${cents(m.bid)}</b></span><span>24h move <b>${m.change1d >= 0 ? "+" : ""}${cents(m.change1d)}</b></span><span>24h volume <b>${usd(m.volume24h)}</b></span><span>Order book depth <b>${usd(m.liquidity)}</b></span><span>Taker fee ${tip("fee")} <b>${m.feeRate ? `${(m.fee * 100).toFixed(2)}¢ / share` : "None"}</b></span></div>
           ${srcNote(SRC.scan)}
         </div>
         <div class="panel" id="chartPanel"></div>
@@ -1534,6 +1534,7 @@ const GLOSS = {
   confidence: "How much we trust the calibrated price: higher with a deeper book and tighter spread.",
   pool: "USDC shared each day among makers whose resting orders qualify in that market.",
   leftover: "What the leading side still costs below $1. Small, but it is what you earn if the proposed result stands.",
+  fee: "Polymarket charges takers rate × price × (1 − price) per share on some markets. It is already taken out of the edge shown here.",
   holdEdge: "Vernier's chance for that side minus today's price. Hold when we rate it 2¢ or more above the price, Sell when 2¢ or more below.",
 };
 const tip = (k) => `<button type="button" class="tip" aria-label="What is this?" data-tip="${esc(GLOSS[k] || k)}">i</button>`;
@@ -1643,8 +1644,9 @@ function kpRender() {
   const items = [];
   if (/^0x[0-9a-fA-F]{40}$/.test(q)) items.push({ h: `#/wallet/${q}`, t: "Check this wallet", d: `${q.slice(0, 8)}…${q.slice(-6)}`, k: "Wallet" });
   if (/polymarket\.com\//i.test(q)) items.push({ h: `#/find/${encodeURIComponent(q)}`, t: "Read this Polymarket link", d: q.replace(/^https?:\/\//, "").slice(0, 60), k: "Link" });
-  const words = ql.split(/\s+/).filter(Boolean);
-  const match = (str) => words.every((w) => str.toLowerCase().includes(w));
+  const norm = (t) => t.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/\$/g, "").replace(/(\d+(?:\.\d+)?)\s*([kmb])\b/g, (_, n, u) => String(Math.round(Number(n) * { k: 1e3, m: 1e6, b: 1e9 }[u])));
+  const words = norm(ql).split(/\s+/).filter(Boolean);
+  const match = (str) => { const h = norm(str); return words.every((w) => h.includes(w)); };
   for (const [h, t, d] of PAGES) if (!q || match(`${t} ${d}`)) items.push({ h, t, d, k: "Page" });
   if (q) {
     for (const m of (kpMarkets || []).filter((m) => match(`${m.question} ${m.eventTitle}`)).slice(0, 8)) items.push({ h: `#/m/${m.id}`, t: m.question, d: `YES ${pct(m.yes)}${m.fair != null ? ` · Vernier ${pct(m.fair)}` : ""}`, k: "Market" });
