@@ -50,7 +50,7 @@ const HELP = `oddity: Polymarket reads in your terminal  (server: ${BASE}, set O
   add --json to any read for raw output`;
 
 async function main() {
-  if (cmd === "version") return console.log(`oddity-cli ${VERSION}`);
+  if (cmd === "version") return console.log(`oddityrh ${VERSION}`);
   if (cmd === "scan") {
     const q = pos.slice(1).join(" ").trim();
     if (!q) throw new Error('Usage: oddity scan "<polymarket url or words>"');
@@ -131,7 +131,7 @@ async function main() {
     const entry = { url: `${BASE}/mcp` };
     // Run through npx when we were started by npx (its cache can be cleared); otherwise run this very file.
     const viaNpx = /[\\/]_npx[\\/]/.test(process.argv[1] || "");
-    const stdio = viaNpx ? { command: "npx", args: ["-y", "oddity-cli", "mcp"], env: { ODDITY_URL: BASE } } : { command: process.execPath, args: [path.resolve(process.argv[1]), "mcp"], env: { ODDITY_URL: BASE } };
+    const stdio = viaNpx ? { command: "npx", args: ["-y", "oddityrh", "mcp"], env: { ODDITY_URL: BASE } } : { command: process.execPath, args: [path.resolve(process.argv[1]), "mcp"], env: { ODDITY_URL: BASE } };
     const home = os.homedir();
     const targets = [
       ["Claude Code", path.join(home, ".claude.json"), { type: "http", ...entry }],

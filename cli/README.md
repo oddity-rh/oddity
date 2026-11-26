@@ -1,13 +1,13 @@
-# oddity-cli
+# oddityrh
 
 Read Polymarket the way [Oddity](https://oddityrh.trade) does, from your terminal or your AI agent.
 
 Every live market priced by a real model, compared with the order book after fees, with the arbitrage, rule traps and bet sizes worked out.
 
 ```sh
-npx oddity-cli gaps
+npx oddityrh gaps
 # or
-npm i -g oddity-cli
+npm i -g oddityrh
 oddity gaps
 ```
 
