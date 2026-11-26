@@ -1788,6 +1788,7 @@ async function route() {
     if (page === "settling") return await viewSettling();
     if (page === "traders") return await viewTraders();
     if (page === "wallet" && arg) return await viewWallet(arg);
+    if (page === "wallet") return await viewTraders(); // the wallet lookup lives on the traders page
     if (page === "record") return await viewRecord();
     if (page === "agents") return await viewAgents();
     return await viewBoard();
