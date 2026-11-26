@@ -666,10 +666,13 @@ async function viewAgents() {
           </dl>
         </div>
         <div class="panel"><h3>Command line</h3><p class="sub">The same reads in a terminal, plus one command that adds Oddity to Claude Code, Claude Desktop and Cursor (your old config is backed up first).</p>
-<pre class="code">curl -fsSL ${origin}/oddity.js -o oddity.js
-ODDITY_URL=${origin} node oddity.js init
-ODDITY_URL=${origin} node oddity.js scan "fed rate cut december"
-ODDITY_URL=${origin} node oddity.js slate --bankroll 500</pre>
+<pre class="code">npx oddityrh scan "fed rate cut december"
+npx oddityrh slate --bankroll 500</pre>
+          <p class="sub" style="margin-top:12px">Or install it once and use the short name. <code>oddity init</code> adds Oddity to your AI apps.</p>
+<pre class="code">npm i -g oddityrh
+oddity init
+oddity gaps --topic crypto</pre>
+          <p class="sub" style="margin-top:12px">Node 18 or newer. Package: <a class="link" href="https://www.npmjs.com/package/oddityrh" target="_blank" rel="noopener">oddityrh on npm ↗</a></p>
           <dl class="kv" style="margin-top:12px">
             <dt><code>scan</code></dt><dd>one market, with each signal</dd>
             <dt><code>gaps</code> · <code>arb</code> · <code>traps</code> · <code>yield</code></dt><dd>the boards</dd>

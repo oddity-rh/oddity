@@ -40,3 +40,7 @@ Oddity is a live Polymarket reader. Connect it as an MCP server (`/mcp`, Streama
 - Quote the market's own numbers; never invent prices.
 - Always mention traps with `severity: "high"` when recommending a trade.
 - An edge is not a guarantee. Say so when giving sizes.
+
+## Command line
+
+`npx oddityrh gaps`, `npx oddityrh scan "<link or words>"`, `npx oddityrh wallet 0x…`. Install with `npm i -g oddityrh` for the short `oddity` command; `oddity init` adds the MCP server to Claude Code, Claude Desktop and Cursor.
