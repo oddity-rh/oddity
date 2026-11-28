@@ -1,37 +1,79 @@
-# Oddity ($ODDS)
+# Oddity
 
-Polymarket prices read against a real model. Dev: `npm run dev` → http://localhost:3630
+**Most prices are right. Oddity finds the one that isn't, and shows its work.**
 
-## What it does
-- **Price gaps** — crypto price markets (reach / dip / above / between) priced from Coinbase spot, realised volatility (12-day hourly + 300-day daily blend) and time left, with a light fat-tail mix (90% σ, 10% 1.6σ). Touch markets check the running high/low since the market's own listing time (Polymarket relists strikes). Edge is against the executable side of the book; gaps need ≥2¢/share and ≥$500 depth.
-- **Ladder breaks** — harder rung priced above an easier rung (strike or date ladders) → buy easier YES + harder NO for < $1.
-- **Baskets** — negRisk events whose outcome prices don't add to $1.
-- **Market page** — price history chart (1D/1W/1M/All) with the Oddity line, live order-book walk ("Before you buy": average price, impact, edge left at your size), recent trades with YES/NO lean, largest holders.
-- **Yield** — near-certain outcomes (90–99.5¢) as hold-to-resolution returns, per-year figure, depth, rule alerts and model check.
-- **Flow** — large trades across Polymarket (Data API v2), markets drawing the most size, biggest 24h moves; trades in modeled markets marked as agreeing or not.
-- **Watchlist** — star any market; stored in the browser, shows change since added.
-- **Fine print** — rule wording + live UMA oracle status (proposed/disputed).
-- **AI read** — Claude (`claude-opus-5-5`, web search, server-side fallback) researched probability. Needs `ANTHROPIC_API_KEY`; limited per wallet/IP per day by $ODDS tier.
-- **Track record** — hourly Merkle seal (OZ-compatible leaves) of every forecast; settled markets scored by Brier vs market price at the same moment. `contracts/ForecastLedger.sol` posts roots on Robinhood Chain when `SEALER_KEY` + `LEDGER_ADDRESS` are set (not deployed).
-- **MCP** at `/mcp` (11 tools incl. list_yield, list_flow, fill_cost), JSON API under `/api/*`, `llms.txt`.
+Oddity reads every live Polymarket market every three minutes, prices it with its own model, and lists
+only the gaps that are bigger than the cost of trading. Every forecast is sealed hourly before the
+result and scored after it, and that record decides how much each model is allowed to count.
 
-## Config (.env)
+- Live: **https://oddityrh.trade**
+- CLI: **`npx oddityrh`** ([npm](https://www.npmjs.com/package/oddityrh))
+- MCP: `https://oddityrh.trade/mcp` · Agent guide: [`/skill.md`](https://oddityrh.trade/skill.md) · [`/llms.txt`](https://oddityrh.trade/llms.txt)
+
+## Read · Seal · Earn
+
+**Read.** Crypto price markets (reach / dip / above / between) are priced from Coinbase spot,
+blended realised volatility and the time left, with a light fat-tail mix; touch markets check the
+running high and low since the market opened. Every other event is priced from the crowd price plus
+four capped order-book signals (book middle, longshot and lock-up bias, 24h move reversal, sibling
+sum), each shown on the market page. Edge is measured against the side of the book you would
+actually hit, after Polymarket's taker fee.
+
+**Seal.** Each hour every live forecast becomes a leaf in a Merkle tree (OpenZeppelin-compatible:
+double-hashed leaves, sorted pairs). When a market settles, the last forecast made at least an hour
+before close is scored with the Brier score next to the market price at the same moment. Any
+forecast can be checked against its hourly root in the browser on the Track record page.
+`contracts/ForecastLedger.sol` can post the roots on-chain.
+
+**Earn.** After every settlement each model is re-scored: Oddity finds the share α of the model's
+move away from the market price that would have scored best so far, and applies
+`fair = market + α · (model − market)`. A model that beats the market speaks at 100%; one that
+doesn't yet is turned down until it does. Models with fewer than 40 settled forecasts keep a starting
+weight (the AI panel starts at 25%). The weights in use are public at `/api/record`.
+
+## Also in the engine
+
+- **Today** – what settled in the last 24 hours and who was closer, what closes next where Oddity disagrees.
+- **Arbitrage** – ladder breaks, baskets and outcome sums that don't add to $1.
+- **Risk** – trap radar (rule wording, clock cutoffs, thin books, scored 0–98) and fine print with UMA oracle status.
+- **Sizing** – quarter-Kelly per trade, slates of up to 8 picks shrunk by shared topic, live order-book walk for your size.
+- **Income** – near-certain yield per year, liquidity rewards, markets awaiting the oracle.
+- **Traders** – leaderboard, biggest wins, any wallet's positions scored against Oddity.
+- **AI panel** – base-rate analyst, trap devil and chief forecaster, with every quoted figure checked against live data.
+
+## Run it
+
+```bash
+npm install
+npm run dev          # http://localhost:3630
+npm test
+```
+
+Optional `.env`:
+
 ```
 PORT=3630
-ANTHROPIC_API_KEY=        # enables AI reads
-SEALER_KEY=               # optional: posts hourly roots on-chain
+NVIDIA_API_KEY=      # AI panel (or ANTHROPIC_API_KEY)
+AI_DAILY_CAP=100
+SEALER_KEY=          # optional: post hourly roots on-chain
 LEDGER_ADDRESS=
-RH_RPC_URL=https://rpc.mainnet.chain.robinhood.com
 ```
-Token CA goes in `data/token.json` as `{"ca":"0x…"}`.
 
-Network: hostnames resolve over DNS-over-HTTPS (1.1.1.1) because some ISPs rewrite polymarket.com.
+Hostnames resolve over DNS-over-HTTPS (1.1.1.1) because some ISPs rewrite polymarket.com.
 
-## Engine
+## Layout
 
-- **Every market priced.** Crypto price markets: price-path model. Everything else: one primary market per event through a four-signal calibrator (book middle, longshot/lock-up bias, 24h move reversal, sibling sum), each signal capped and shown as a waterfall. Trades are called at |move| ≥ 2.2 pts with > 1¢ left after half the spread. Markets closing within 6 h are skipped.
-- **AI panel.** Base-rate analyst (web search, quotes checked against live data) → trap devil → chief forecaster. Two strongest gaps are read automatically each hour when `ANTHROPIC_API_KEY` has credit.
-- **Trap radar** (score 0–98), **outcome sums** (full set < $1, bids > $1, overround, unlisted field), **Kelly slate** (¼-Kelly, 1/√k topic shrink, cap).
-- **Traders & wallets** from Data API v2: leaderboard, biggest wins, wallet check with positions scored vs Oddity, smart holders on market pages.
-- **Liquidity rewards, holding rewards (+4%/yr folded into yield), settling now** (past end / UMA proposed / disputed).
-- **Watchlist price alerts** (browser notifications), **burn pass** (burn ≥ BURN_MIN $ODDS to dead → top tier 7 days), **CLI** `bin/oddity.js` (scan, gaps, arb, traps, yield, slate, wallet, traders, rewards, mcp, init), `web/skill.md`.
+```
+server/            engine, scan loop, ledger (seals + scoring + weights), MCP, API
+server/models/     crypto price-path model, order-book calibrator, structure checks
+web/               the site (no build step)
+bin/oddity.js      CLI, published as oddityrh
+contracts/         ForecastLedger.sol
+```
+
+Data: public Polymarket Gamma, CLOB and Data APIs; Coinbase spot. Not affiliated with Polymarket.
+Nothing here is financial advice.
+
+## License
+
+MIT
