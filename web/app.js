@@ -1486,6 +1486,18 @@ async function viewHome() {
     <div class="wrap">
       <section class="band rv">
         <div class="band-head">
+          <h2 class="h2">${title("Most prices are right.", "We look for the one that isn't.")}</h2>
+          <p>Four quarters, three where they should be, one off the scale. That is the market most days, and that one quarter is what Oddity is built to find, seal, and answer for.</p>
+        </div>
+        <div class="steps">
+          <div class="step"><small>01 · Read</small><h3>Every market, every three minutes</h3><p>Each live Polymarket market is priced and compared with what you would actually pay. Only a gap bigger than the cost of trading makes the board.</p><p class="live">${s?.markets?.toLocaleString() ?? "–"} markets read in the last scan</p></div>
+          <div class="step"><small>02 · Seal</small><h3>Written down before the result</h3><p>Every hour every forecast is hashed into one fingerprint. When the market settles it is scored against the market price at that same moment. Nothing can be edited after.</p><p class="live">${s?.ledger?.epochs ?? "–"} hourly seals so far</p></div>
+          <div class="step"><small>03 · Earn</small><h3>Each model earns its weight</h3><p>The record decides how much each model is allowed to say. A model that beats the market speaks at full weight; one that hasn't yet is turned down until it does.</p><p class="live" id="weightsLive">Weights from the settled record</p></div>
+        </div>
+      </section>
+
+      <section class="band rv">
+        <div class="band-head">
           <h2 class="h2">${title("Right now,", "the widest gaps.")}</h2>
           <p>Markets where our odds beat the price you can actually buy at, by more than the cost of trading. <a class="link" href="#/board">All ${s?.gaps ?? ""} gaps →</a></p>
         </div>
@@ -1563,6 +1575,9 @@ async function viewHome() {
       const f = (v) => (v == null ? "–" : v.toFixed(3));
       const cells = $("#proof").children;
       cells[2].innerHTML = `<b>${r.settled}</b><span>settled and scored · ${r.pending} open</span>`;
+      const w = r.models || {};
+      const name = { "price-path": "Price", actuarial: "Order-book", "ai-read": "AI panel" };
+      ($("#weightsLive") || {}).textContent = Object.keys(name).filter((k) => w[k]).map((k) => [k, w[k]]).map(([k, v]) => `${name[k]} ${Math.round(v.weight * 100)}%`).join(" · ") || "Weights from the settled record";
       cells[3].innerHTML = `<b>${r.settled ? `${f(r.modelBrier)}<span style="font-size:.5em;color:var(--soft)"> / ${f(r.crowdBrier)}</span>` : "–"}</b><span>our Brier / market Brier (lower wins)</span>`;
     })
     .catch(() => {});
