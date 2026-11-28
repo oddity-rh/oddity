@@ -48,7 +48,7 @@ let summary = null;
 async function refreshSummary() {
   try {
     summary = await api("/api/summary");
-    ($("#footToken") || {}).innerHTML = summary.token ? `<span class="mono">${esc(summary.token.ca)}</span>` : "Contract announced on X";
+    ($("#footToken") || {}).innerHTML = summary.token ? `<span class="mono">${esc(summary.token.ca)}</span>` : `<a href="https://x.com/oddity_rh" target="_blank" rel="noopener">Contract announced on X</a>`;
     const strip = $("#strip");
     if (strip) strip.innerHTML = stripItems(summary);
   } catch {}
@@ -777,7 +777,7 @@ curl ${origin}/api/seals</pre></div>
           <p id="burnOut" class="sub" style="margin-top:10px"></p>
           <div id="burnList"></div>
         </div>
-        <div class="panel"><h3>Token</h3><dl class="kv"><dt>Chain</dt><dd>Robinhood Chain (4663)</dd><dt>Contract</dt><dd>${s?.token ? `<span style="word-break:break-all">${esc(s.token.ca)}</span>` : "announced on X"}</dd><dt>AI reads</dt><dd>${s?.ai ? "live" : "opening soon"}</dd></dl></div>
+        <div class="panel"><h3>Token</h3><dl class="kv"><dt>Chain</dt><dd>Robinhood Chain (4663)</dd><dt>Contract</dt><dd>${s?.token ? `<span style="word-break:break-all">${esc(s.token.ca)}</span>` : `announced on <a class="link" href="https://x.com/oddity_rh" target="_blank" rel="noopener">@oddity_rh</a>`}</dd><dt>AI reads</dt><dd>${s?.ai ? "live" : "opening soon"}</dd></dl></div>
       </div>
     </div>`;
   const tiersEl = $("#tiers");

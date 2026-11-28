@@ -8,6 +8,7 @@ result and scored after it, and that record decides how much each model is allow
 
 - Live: **https://oddityrh.trade**
 - CLI: **`npx oddityrh`** ([npm](https://www.npmjs.com/package/oddityrh))
+- X: **[@oddity_rh](https://x.com/oddity_rh)**
 - MCP: `https://oddityrh.trade/mcp` · Agent guide: [`/skill.md`](https://oddityrh.trade/skill.md) · [`/llms.txt`](https://oddityrh.trade/llms.txt)
 
 ## Read · Seal · Earn
