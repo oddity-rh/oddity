@@ -107,7 +107,8 @@ export function kellySizing({ fair, crowd, spread = 0.01, bankroll = 1000 }) {
 }
 
 // The calibrator: crowd price plus four clamped signals.
-export function calibrate(m, event) {
+// `weight` (0–1) scales the four signals by the model's own track record (ledger.modelWeights).
+export function calibrate(m, event, weight = 1) {
   const p = crowdOf(m);
   const spread = spreadOf(m);
   const days = daysOf(m);
@@ -131,7 +132,9 @@ export function calibrate(m, event) {
   // 4. Sibling outcomes that should add to 100% but don't.
   const bracketAdj = sib.exclusive && sib.sum > 0.5 ? clamp((p / sib.sum - p) * 0.75, -0.055, 0.055) : 0;
 
-  const fair = clamp(p + midAdj + flbAdj + revertAdj + bracketAdj, 0.008, 0.992);
+  const move = midAdj + flbAdj + revertAdj + bracketAdj;
+  const raw = clamp(p + move, 0.008, 0.992);
+  const fair = clamp(p + move * weight, 0.008, 0.992);
   const edgeBps = Math.round((fair - p) * 10_000);
   const k = kellySizing({ fair, crowd: p, spread });
   let verdict = "efficient";
@@ -143,6 +146,8 @@ export function calibrate(m, event) {
 
   return {
     fair,
+    raw,
+    weight,
     crowd: p,
     edgeBps,
     verdict,

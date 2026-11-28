@@ -144,6 +144,7 @@ async function api(req, res, url) {
     }
   }
   if (p === "/api/rewards") return send(res, 200, { lp: engine.rewards().slice(0, 150), holding: engine.holdingMarkets(), holdApr: 0.04 });
+  if (p === "/api/today") return send(res, 200, engine.today());
   if (p === "/api/settling") return send(res, 200, engine.settling());
   if (["/api/traders", "/api/wins", "/api/wallet", "/api/smart"].includes(p)) {
     try {

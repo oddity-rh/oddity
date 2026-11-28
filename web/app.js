@@ -362,13 +362,18 @@ function waterfall(m) {
     run += f.value;
     return `<div class="wf-row ${Math.abs(f.value) < 0.0005 ? "zero" : ""}"><span class="wf-l"><b>${esc(f.label)}</b><small>${esc(f.plain)}</small></span>${bar(f.value)}<span class="mono">${pts(f.value)}</span></div>`;
   });
+  // The signals count only as much as their settled record has earned.
+  if (m.weight != null && m.weight < 1) {
+    const v = m.fair - run;
+    rows.push(`<div class="wf-row ${Math.abs(v) < 0.0005 ? "zero" : ""}"><span class="wf-l"><b>Earned weight · ${Math.round(m.weight * 100)}%</b><small>The signals count only as much as their settled forecasts have earned. <a class="link" href="#/record">See the record</a></small></span>${bar(v)}<span class="mono">${pts(v)}</span></div>`);
+  }
   const verdict = { buy_yes: "YES looks cheap", buy_no: "NO looks cheap", spread_trap: "The buy/sell gap eats the edge", efficient: "Fairly priced" }[m.verdict] || "";
   return `<div class="wf">
     <div class="wf-row total"><span class="wf-l"><b>Market price</b><small>Last YES price on Polymarket</small></span><span></span><span class="mono">${pct(m.yes)}</span></div>
     ${rows.join("")}
     <div class="wf-row total"><span class="wf-l"><b>Oddity price</b><small>${esc(verdict)} · confidence ${pct(m.confidence, 0)} (deeper book and tighter spread score higher)</small></span><span></span><span class="mono">${pct(m.fair)}</span></div>
   </div>
-  <p class="sub" style="margin-top:12px">Each signal is capped so no single one can move the price far. We only call a trade when the total move is at least 2.2 points and still worth more than 1¢ a share after paying half the buy/sell gap.</p>`;
+  <p class="sub" style="margin-top:12px">Each signal is capped so no single one can move the price far. We only call a trade when the weighted move is at least 2.2 points and still worth more than 1¢ a share after paying half the buy/sell gap.</p>`;
 }
 
 /* ---------- slate (several positions sized together) ---------- */
@@ -562,6 +567,55 @@ function calibrationChart(buckets) {
   </svg>`;
 }
 
+/* ---------- today: the day in one read ---------- */
+
+async function viewToday() {
+  setNav("today");
+  loading();
+  const d = await api("/api/today");
+  const s = d.settled;
+  const day = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const verdict = (r) => (r.modelErr < r.crowdErr ? `<span class="ok">Oddity</span>` : r.modelErr > r.crowdErr ? `<span class="bad">Market</span>` : "Tie");
+  const settledRows = s.rows.length
+    ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">Oddity</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${s.rows
+        .map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r">${verdict(r)}</td></tr>`)
+        .join("")}</tbody></table></div>`
+    : `<div class="empty">Nothing sealed by Oddity has settled in the last 24 hours. Daily crypto markets settle every day at noon ET.</div>`;
+  const closing = d.closing.length
+    ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Closes in</th><th class="r">Market</th><th class="r">Oddity</th><th class="r">Apart</th></tr></thead><tbody>${d.closing
+        .map((r) => `<tr><td><a href="#/m/${encodeURIComponent(r.id)}">${esc(r.question)}</a></td><td class="r">${timeLeft(r.daysLeft)}</td><td class="r mono">${pct(r.yes)}</td><td class="r mono"><b>${pct(r.fair)}</b></td><td class="r mono">${pts(r.fair - r.yes)}</td></tr>`)
+        .join("")}</tbody></table></div>`
+    : `<div class="empty">No market closing in the next 24 hours where Oddity and the market are 3+ points apart.</div>`;
+  view.innerHTML = `
+    <section class="head"><p class="crumb">${esc(day)}</p>
+      <h1>${title("Today,", "in one read.")}</h1>
+      <p class="lede">What settled since yesterday and who called it closer, what closes in the next 24 hours where we see it differently, and the widest gaps on the board right now.</p>
+    </section>
+    <div class="stats">
+      <div class="stat"><b>${s.count}</b><span>sealed forecasts settled in the last 24 hours</span></div>
+      <div class="stat"><b>${s.count ? `${s.closer}/${s.count}` : "–"}</b><span>where Oddity was closer than the market</span></div>
+      <div class="stat"><b>${s.calls ? `${s.callsWon}/${s.calls}` : "–"}</b><span>won when we disagreed by 3+ points</span></div>
+      <div class="stat"><b>${d.closing.length}</b><span>closing within 24 hours, 3+ points apart</span></div>
+    </div>
+    <div class="sec"><h2>Settled since yesterday</h2><span class="sub">The forecast that counts was sealed at least an hour before close. Biggest disagreements first.</span></div>
+    ${settledRows}
+    <div class="sec"><h2>Closing next, where we disagree</h2><span class="sub">Tomorrow's first rows above. Sealed every hour from now until close.</span></div>
+    ${closing}
+    <div class="sec"><h2>Widest gaps now</h2><span class="sub"><a class="link" href="#/board">All gaps →</a></span></div>
+    <div class="grid three">${d.gaps.length ? d.gaps.map(marketCard).join("") : `<div class="empty" style="grid-column:1/-1">No market is off by more than the trading cost right now.</div>`}</div>`;
+}
+
+// Each model's weight is learned from its own settled forecasts; shown so anyone can see why.
+function modelWeightsPanel(models) {
+  const list = Object.entries(models || {}).filter(([, v]) => v.n);
+  if (!list.length) return "";
+  const f = (v) => (v == null ? "–" : v.toFixed(4));
+  return `<div class="sec"><h2>Every model earns its weight</h2><span class="sub">Recomputed each time a market settles: Brier scores (lower is better). The weight is how much of a model's move away from the market price has scored best so far, so a model counts for more only once it beats the market.</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Model</th><th class="r">Settled</th><th class="r">Model alone</th><th class="r">Market</th><th class="r">Weight now</th></tr></thead><tbody>${list
+      .map(([k, v]) => `<tr><td><b>${esc(MODEL_TAG[k] || k)}</b></td><td class="r mono">${v.n}</td><td class="r mono">${v.learning ? "–" : f(v.modelBrier)}</td><td class="r mono">${v.learning ? "–" : f(v.crowdBrier)}</td><td class="r mono"><b>${Math.round(v.weight * 100)}%${v.learning ? ` · starting, scored from 40 settled` : ""}</b></td></tr>`)
+      .join("")}</tbody></table></div>`;
+}
+
 async function viewRecord() {
   setNav("record");
   loading();
@@ -588,10 +642,23 @@ async function viewRecord() {
         <p style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0"><button class="btn dark" id="verifyBtn">Verify</button><button class="btn" id="tamperBtn" title="Changes the forecast by one point before hashing">Try a 1-point edit</button></p>
       </div>
     </div>
-    <div class="sec"><h2>Recently settled</h2><span class="sub">Squared error: 0 is perfect, 1 is fully wrong.</span></div>
-    ${rec.recent.length ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">Oddity</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${rec.recent.map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r ${r.modelErr < r.crowdErr ? "ok" : r.modelErr > r.crowdErr ? "bad" : ""}">${r.modelErr < r.crowdErr ? "Oddity" : r.modelErr > r.crowdErr ? "Market" : "Tie"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No settled markets yet. ${rec.pending} forecasts are waiting for their result.</div>`}
+    ${modelWeightsPanel(rec.models)}
+    <div class="sec"><h2>Settled</h2><span class="sub">Squared error: 0 is perfect, 1 is fully wrong.</span>
+      <div class="seg mini" id="recSeg" style="margin-left:auto">${[["calls", `When we disagreed · ${rec.disagreementsWon}/${rec.disagreements}`], ["all", "All recent"]].map(([id, l], i) => `<button class="${i ? "" : "on"}" data-r="${id}">${l}</button>`).join("")}</div></div>
+    <div id="recRows"></div>
     <div class="sec"><h2>Hourly seals</h2><span class="sub">Root = one fingerprint covering every forecast that hour.</span></div>
     <div class="panel">${seals.length ? seals.map((e) => `<div class="seal"><span class="mono" style="overflow:hidden;text-overflow:ellipsis">${e.root}</span><span class="mono">${e.count}</span><span class="sub">${new Date(e.hour * 1000).toISOString().slice(5, 16).replace("T", " ")} UTC</span></div>`).join("") : `<p class="sub">First seal is written at the top of the next hour.</p>`}</div>`;
+
+  const settledTable = (list) =>
+    list.length
+      ? `<div class="table-wrap"><table><thead><tr><th>Market</th><th class="r">Result</th><th class="r">Oddity</th><th class="r">Market</th><th class="r">Closer</th></tr></thead><tbody>${list.map((r) => `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.question)}</a><small class="sub" style="display:block">${esc(MODEL_TAG[r.model] || r.model)} · ${new Date(r.end).toISOString().slice(0, 10)}</small></td><td class="r">${r.outcome ? "YES" : "NO"}</td><td class="r mono">${pct(r.fair)}</td><td class="r mono">${pct(r.crowd)}</td><td class="r ${r.modelErr < r.crowdErr ? "ok" : r.modelErr > r.crowdErr ? "bad" : ""}">${r.modelErr < r.crowdErr ? "Oddity" : r.modelErr > r.crowdErr ? "Market" : "Tie"}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty">No settled markets yet. ${rec.pending} forecasts are waiting for their result.</div>`;
+  const showRows = (k) => {
+    $("#recRows").innerHTML = settledTable(k === "calls" ? rec.calls || [] : rec.recent);
+    document.querySelectorAll("#recSeg button").forEach((b) => b.classList.toggle("on", b.dataset.r === k));
+  };
+  document.querySelectorAll("#recSeg button").forEach((b) => b.addEventListener("click", () => showRows(b.dataset.r)));
+  showRows("calls");
 
   let detail = null;
   const loadHour = async () => {
@@ -644,6 +711,7 @@ async function viewAgents() {
 }</pre>
           <p class="sub">Claude Code, one line:</p><pre class="code">claude mcp add --transport http oddity ${origin}/mcp</pre>
           <dl class="kv" style="margin-top:12px">
+            <dt><code>today</code></dt><dd>settled, closing next, widest gaps</dd>
             <dt><code>read_market</code></dt><dd>one market, fully priced</dd>
             <dt><code>list_price_gaps</code></dt><dd>model vs book, after costs</dd>
             <dt><code>list_ladder_breaks</code></dt><dd>locked-profit pairs</dd>
@@ -674,6 +742,7 @@ oddity init
 oddity gaps --topic crypto</pre>
           <p class="sub" style="margin-top:12px">Node 18 or newer. Package: <a class="link" href="https://www.npmjs.com/package/oddityrh" target="_blank" rel="noopener">oddityrh on npm ↗</a></p>
           <dl class="kv" style="margin-top:12px">
+            <dt><code>today</code></dt><dd>the day in one read</dd>
             <dt><code>scan</code></dt><dd>one market, with each signal</dd>
             <dt><code>gaps</code> · <code>arb</code> · <code>traps</code> · <code>yield</code></dt><dd>the boards</dd>
             <dt><code>slate</code></dt><dd>several bets sized together</dd>
@@ -1425,11 +1494,12 @@ async function viewHome() {
 
       <section class="band rv">
         <div class="band-head">
-          <h2 class="h2">${title("Twelve ways", "to read a market.")}</h2>
+          <h2 class="h2">${title("Thirteen ways", "to read a market.")}</h2>
           <p>Each one answers a single question before you trade. Counts are live from the last scan.</p>
         </div>
         <div class="readings">
           ${[
+            ["#/today", "Today", "What happened since yesterday? Settled calls and who was closer, what closes next, the widest gaps.", s?.gaps != null ? "24h" : null, "in one read"],
             ["#/board", "Price gaps", "Is the price wrong? Crypto prices from live spot and volatility; every other topic from four order-book signals.", s?.gaps, "worth trading"],
             ["#/slate", "Slate", "How much on each? Several picks sized together, shrunk when they share a topic, capped as a whole.", "8", "picks max"],
             ["#/yield", "Yield", "Which near-certain outcomes pay the most per year, and which ones have rules that could still bite?", s?.yields, "this month"],
@@ -1639,6 +1709,7 @@ document.addEventListener("click", (e) => {
 /* ---------- command palette (⌘K) ---------- */
 
 const PAGES = [
+  ["#/today", "Today", "What settled, what closes next, the widest gaps"],
   ["#/board", "Price gaps", "Where our odds beat the price"], ["#/slate", "Slate", "Size several bets together"], ["#/flow", "Flow", "Large trades and movers"],
   ["#/yield", "Yield", "Near-certain outcomes per year"], ["#/rewards", "Liquidity rewards", "Markets that pay makers"], ["#/settling", "Settling now", "Finished, not paid yet"],
   ["#/ladders", "Ladder breaks", "Locked-profit pairs"], ["#/baskets", "Baskets", "Every outcome under $1"], ["#/negrisk", "Outcome sums", "Multi-outcome events vs $1"],
@@ -1729,11 +1800,11 @@ function viewMethod() {
         <section id="m0"><h3>01 Data</h3><p>Every 3 minutes we read about 2,400 live Polymarket markets (sports excluded) from the Gamma API, with best bid, best ask, volume and depth. Order books, trades, holders and wallets come from Polymarket's CLOB and public Data API. Crypto spot prices and volatility come from Coinbase. Nothing requires a login, and we never hold funds.</p></section>
         <section id="m1"><h3>02 Crypto price model</h3><p>For markets like “Will Bitcoin reach $100K by Friday”, we compute the chance from the live price, realised volatility over 12 and 300 days, and the time left. “Touch” markets use the chance of hitting the level at any moment; “close” markets use where the price finishes. A 10% weight on violent moves keeps the tails honest.</p></section>
         <section id="m2"><h3>03 Order-book signals</h3><p>Every other topic gets the crowd price corrected by four signals, each capped so none can move it far: where the live book's middle sits versus the last print (±4.5 pts), the longshot and lock-up bias (−6.5 to +7.5), partial reversal of a sharp 24h move on a busy, thin book (±8.5), and sibling outcomes that should add to 100% (±5.5). We call a trade only when the total move is at least 2.2 points and still worth more than 1¢ after paying half the spread. Markets closing within 6 hours are skipped.</p></section>
-        <section id="m3"><h3>04 AI panel</h3><p>On request, and for the two strongest non-crypto gaps each hour, three roles read a market in turn: a base-rate analyst who checks how often events like this happen, a trap devil who reads the rules, and a chief forecaster who gives the final probability and what would prove it wrong. Each read says which model wrote it and whether it searched the web. Every figure the analyst quotes is checked against the live market data, and the match rate is shown.</p></section>
+        <section id="m3"><h3>04 AI panel</h3><p>On request, and for the two strongest non-crypto gaps each hour, three roles read a market in turn: a base-rate analyst who checks how often events like this happen, a trap devil who reads the rules, and a chief forecaster who gives the final probability and what would prove it wrong. Each read says which model wrote it and whether it searched the web. On the board the read counts at its earned weight (see Sealed record). Every figure the analyst quotes is checked against the live market data, and the match rate is shown.</p></section>
         <section id="m4"><h3>05 Trade sizing</h3><p>Single trades use quarter-Kelly, capped at 10% of the bankroll. A slate sizes up to 8 picks together: each is shrunk by 1 ÷ √k when k picks share a topic, then the whole slate is scaled to your cap (55% by default), and the rest stays in cash. The order-book walk on each market shows the real average price for your size.</p></section>
         <section id="m5"><h3>06 Arbitrage</h3><p>Ladder breaks: a harder outcome priced above an easier one, so YES on the easier plus NO on the harder costs under $1 and pays at least $1. Baskets and outcome sums: in events where exactly one outcome wins, every YES together should cost $1; when the asks add to less, or the bids to more, there is a locked profit before fees.</p></section>
         <section id="m6"><h3>07 Risk checks</h3><p>Rule text is scanned for wording that has caught traders before: announcement versus release, judgement-based resolution, exact clock cutoffs, single-exchange candles, first print only, cancellation means NO, and late clarifications. The book adds wide spreads, thin depth, headline churn and long lock-ups. Each market gets a trap score from 0 to 98. UMA oracle proposals and disputes are shown as they happen.</p></section>
-        <section id="m7"><h3>08 Sealed record</h3><p>Each hour every live forecast is hashed into a Merkle tree and its root is stored. When a market settles, the last forecast made at least an hour before close is scored with the Brier score, next to the market price at the same moment. Anyone can check a forecast against its root in the browser on the Track record page.</p></section>
+        <section id="m7"><h3>08 Sealed record</h3><p>Each hour every live forecast is hashed into a Merkle tree and its root is stored. When a market settles, the last forecast made at least an hour before close is scored with the Brier score, next to the market price at the same moment. Anyone can check a forecast against its root in the browser on the Track record page.</p><p><b>Earned weight.</b> The record also sets how much each model counts. Every time a market settles, Oddity re-scores each model's past moves away from the market price and keeps the share of that move that would have scored best: 100% when a model beats the market, less when it doesn't yet. A model with fewer than 40 settled forecasts keeps its starting weight (100% for the price and order-book models, 25% for the AI panel). The weights in use are on the Track record page, and each market page shows the one applied.</p></section>
         <section id="m8"><h3>09 Limits</h3><p>Gamma's best bid and ask can lag the live book by a few cents; market pages show the live book. The order-book signals are rules of thumb about crowd behaviour, not a forecast of the event itself. Fees, rule changes and oracle disputes can turn a gap into a loss. Trade only what you can afford to lose.</p></section>
         ${srcNote("Independent tool. Not affiliated with Polymarket, Coinbase or Robinhood. Not financial advice.")}
       </div>
@@ -1767,12 +1838,13 @@ async function route() {
   if (stopHalftone) (stopHalftone(), (stopHalftone = null));
   clearPageTimer();
   closeSheet();
-  const TITLES = { board: "Price gaps", yield: "Yield", rewards: "Liquidity rewards", settling: "Settling now", flow: "Flow", traders: "Traders", wallet: "Wallet", watch: "Watchlist", ladders: "Ladder breaks", baskets: "Baskets", negrisk: "Outcome sums", slate: "Slate", fineprint: "Fine print", traps: "Trap radar", record: "Track record", agents: "Agents & API", method: "How it works", find: "Search" };
+  const TITLES = { today: "Today", board: "Price gaps", yield: "Yield", rewards: "Liquidity rewards", settling: "Settling now", flow: "Flow", traders: "Traders", wallet: "Wallet", watch: "Watchlist", ladders: "Ladder breaks", baskets: "Baskets", negrisk: "Outcome sums", slate: "Slate", fineprint: "Fine print", traps: "Trap radar", record: "Track record", agents: "Agents & API", method: "How it works", find: "Search" };
   document.title = page && TITLES[page] ? `${TITLES[page]} · Oddity` : "Oddity — read the odds before you take them";
   try {
     if (!page) return await viewHome();
     if (page === "method") return viewMethod();
     if (page === "board") return await viewBoard();
+    if (page === "today") return await viewToday();
     if (page === "yield") return await viewYield();
     if (page === "flow") return await viewFlow();
     if (page === "watch") return await viewWatch();
@@ -1795,7 +1867,7 @@ async function route() {
   } catch (e) {
     view.innerHTML = errorBox(e);
   } finally {
-    const note = { yield: SRC.scan, negrisk: SRC.scan, traps: SRC.scan, ladders: SRC.scan, baskets: SRC.scan, fineprint: SRC.scan, flow: SRC.data + " Large trades refresh every 45 seconds.", record: "Source: Oddity's own hourly Merkle seals, scored against Polymarket results.", agents: SRC.chain, watch: "Your watchlist and alerts stay in this browser. " + SRC.scan }[page];
+    const note = { yield: SRC.scan, negrisk: SRC.scan, traps: SRC.scan, ladders: SRC.scan, baskets: SRC.scan, fineprint: SRC.scan, flow: SRC.data + " Large trades refresh every 45 seconds.", today: "Source: Oddity's hourly seals scored against Polymarket results, and the live scan every 3 minutes.", record: "Source: Oddity's own hourly Merkle seals, scored against Polymarket results.", agents: SRC.chain, watch: "Your watchlist and alerts stay in this browser. " + SRC.scan }[page];
     if (note && !view.querySelector(".srcnote")) view.insertAdjacentHTML("beforeend", srcNote(note));
   }
 }

@@ -31,6 +31,12 @@ function load() {
     delete e.leaves;
     moved++;
   }
+  // Entries written before entries carried their model: an order-book move can't exceed ~26 points
+  // (four capped signals), so anything further from the market price came from the AI panel.
+  for (const f of Object.values(d.forecasts)) {
+    if (f.model !== "actuarial") continue;
+    for (const e of f.entries) if (!e.model && Math.abs(e.fair - e.crowd) > 0.27) e.model = "ai-read";
+  }
   for (const f of Object.values(d.forecasts)) if (f.outcome != null) trimSettled(f);
   if (moved) {
     save(d);
@@ -87,12 +93,16 @@ export function verifyProof(leaf, proof, root) {
 }
 
 // Record one forecast snapshot for scoring (called every scan).
-export function noteForecast(m, fair, model) {
+export function noteForecast(m, fair, model, raw) {
   const f = (db.forecasts[m.id] ||= { id: m.id, conditionId: m.conditionId, question: m.question, label: m.label, eventTitle: m.eventTitle, url: m.url, end: m.end, model, entries: [], outcome: null });
   const last = f.entries.at(-1);
   const now = Date.now();
   if (last && now - last.t < 50 * 60_000) return; // at most ~hourly
-  f.entries.push({ t: now, fair: Number(fair.toFixed(4)), crowd: Number(m.yes.toFixed(4)) });
+  const e = { t: now, fair: Number(fair.toFixed(4)), crowd: Number(m.yes.toFixed(4)) };
+  if (model !== f.model) e.model = model; // the same market can be read by another model later (e.g. the AI panel)
+  // The unweighted model output, kept so the weight can be re-learned from what the model itself said.
+  if (raw != null && Math.abs(raw - fair) >= 0.0001) e.raw = Number(raw.toFixed(4));
+  f.entries.push(e);
   if (f.entries.length > 400) f.entries.splice(0, f.entries.length - 400);
 }
 
@@ -168,13 +178,48 @@ function scoredEntry(f) {
   return e.at(-1) || null;
 }
 
+// Each model earns its weight from its own settled record: the share of its move away
+// from the market price that would have scored best so far (0 = follow the market, 1 = full trust).
+const MIN_WEIGHT_N = 40;
+// Weight while a model has fewer than MIN_WEIGHT_N settled forecasts. The AI panel reads without
+// live news, so it starts small and has to earn more.
+const START_WEIGHT = { "ai-read": 0.25 };
+let weightCache = { key: "", value: {} };
+export function modelWeights() {
+  const settled = Object.values(db.forecasts).filter((f) => f.outcome != null);
+  const key = `${settled.length}`;
+  if (weightCache.key === key) return weightCache.value;
+  const by = {};
+  for (const f of settled) {
+    const e = scoredEntry(f);
+    if (e) (by[e.model || f.model] ||= []).push({ x: e.raw ?? e.fair, c: e.crowd, o: f.outcome });
+  }
+  const brier = (rows, a) => rows.reduce((s, r) => s + (r.c + a * (r.x - r.c) - r.o) ** 2, 0) / rows.length;
+  const value = {};
+  for (const [model, rows] of Object.entries(by)) {
+    let alpha = START_WEIGHT[model] ?? 1;
+    if (rows.length >= MIN_WEIGHT_N) {
+      let best = Infinity;
+      for (let i = 0; i <= 20; i++) {
+        const b = brier(rows, i / 20);
+        if (b < best - 1e-9) (best = b), (alpha = i / 20);
+      }
+    }
+    const model1 = brier(rows, 1), crowd = brier(rows, 0), weighted = brier(rows, alpha);
+    value[model] = { n: rows.length, weight: alpha, learning: rows.length < MIN_WEIGHT_N, modelBrier: model1, weightedBrier: weighted, crowdBrier: crowd };
+  }
+  for (const [model, w] of Object.entries(START_WEIGHT)) value[model] ||= { n: 0, weight: w, learning: true, modelBrier: null, weightedBrier: null, crowdBrier: null };
+  weightCache = { key, value };
+  return value;
+}
+
 export function trackRecord() {
   const rows = [];
   for (const f of Object.values(db.forecasts)) {
     if (f.outcome == null) continue;
     const e = scoredEntry(f);
     if (!e) continue;
-    rows.push({ id: f.id, question: f.question, label: f.label, url: f.url, end: f.end, model: f.model, outcome: f.outcome, fair: e.fair, crowd: e.crowd, t: e.t, modelErr: (e.fair - f.outcome) ** 2, crowdErr: (e.crowd - f.outcome) ** 2 });
+    rows.push({ id: f.id, question: f.question, label: f.label, url: f.url, end: f.end, model: e.model || f.model, outcome: f.outcome, fair: e.fair, crowd: e.crowd, t: e.t, modelErr: (e.fair - f.outcome) ** 2, crowdErr: (e.crowd - f.outcome) ** 2 });
   }
   rows.sort((a, b) => Date.parse(b.end) - Date.parse(a.end));
   const n = rows.length;
@@ -199,9 +244,24 @@ export function trackRecord() {
     skill: n && crowdBrier ? 1 - modelBrier / crowdBrier : null,
     disagreements: disagreements.length,
     disagreementsWon: won,
+    models: modelWeights(),
+    calls: disagreements.slice(0, 80),
     buckets,
     recent: rows.slice(0, 60),
   };
+}
+
+// Forecasts that settled in the last `hours`, scored the same way as the track record.
+export function settledSince(hours = 24) {
+  const since = Date.now() - hours * 3_600_000;
+  const rows = [];
+  for (const f of Object.values(db.forecasts)) {
+    if (f.outcome == null || !(f.settledAt >= since)) continue;
+    const e = scoredEntry(f);
+    if (!e) continue;
+    rows.push({ id: f.id, question: f.question, url: f.url, end: f.end, model: e.model || f.model, outcome: f.outcome, fair: e.fair, crowd: e.crowd, modelErr: (e.fair - f.outcome) ** 2, crowdErr: (e.crowd - f.outcome) ** 2 });
+  }
+  return rows.sort((a, b) => Math.abs(b.fair - b.crowd) - Math.abs(a.fair - a.crowd));
 }
 
 export function stats() {

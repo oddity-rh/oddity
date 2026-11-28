@@ -2,7 +2,7 @@
 import { fetchUniverse, fetchEventBySlug, parseQuery, DOMAIN_LIST, takerFee } from "./polymarket.js";
 import { modelCryptoMarket, parseCryptoQuestion } from "./models/crypto.js";
 import { findLadderBreaks, bookSums, finePrint, edgeAgainstBook, kellyStake } from "./models/structure.js";
-import { noteForecast, sealHour } from "./ledger.js";
+import { noteForecast, sealHour, modelWeights, settledSince } from "./ledger.js";
 import { calibrate, primaryMarket, traps, trapScore, negRiskAudit, rankNegRisk, kellySlate } from "./models/actuarial.js";
 
 const MIN_EDGE = 0.02; // 2¢ per share after paying the spread
@@ -86,6 +86,7 @@ export function priceRow(m, priced) {
     verdict: cal ? (e?.side ? cal.verdict : cal.verdict === "buy_yes" || cal.verdict === "buy_no" ? "efficient" : cal.verdict) : (fair == null ? null : e?.side && e.edge >= MIN_EDGE ? (e.side === "YES" ? "buy_yes" : "buy_no") : "efficient"),
     confidence: cal?.confidence ?? null,
     factors: cal?.factors || null,
+    weight: cal?.weight ?? null,
     sibling: cal?.sibling || null,
   };
 }
@@ -110,22 +111,26 @@ export async function scan() {
     // Every other event: one primary market, priced by the four-signal calibrator.
     const priceModeled = new Set(rows.map((r) => r.id));
     const trapRows = [];
+    const w = calWeight();
     for (const ev of events) {
       const m = primaryMarket(ev);
       if (!m || priceModeled.has(m.id) || aiReads.has(m.id)) continue;
       if (m.liquidity < 500 && m.volume24h < 1000) continue;
       if (m.daysLeft != null && m.daysLeft < 0.25) continue; // effectively decided; the signals mean nothing here
-      const cal = calibrate(m, ev);
-      const row = priceRow(m, { fair: cal.fair, model: "actuarial", cal, reason: "Crowd price adjusted by four order-book signals." });
+      const cal = calibrate(m, ev, w);
+      const row = priceRow(m, { fair: cal.fair, model: "actuarial", cal, reason: calReason(w) });
       rows.push(row);
       trapRows.push(row);
-      noteForecast(m, cal.fair, "actuarial");
+      noteForecast(m, cal.fair, "actuarial", cal.raw);
     }
     for (const [id, read] of aiReads) {
       const m = byMarket.get(id);
       if (m && Date.now() - read.at < 24 * 3_600_000) {
-        rows.push(priceRow(m, { fair: read.probability, model: "ai-read", reason: read.summary }));
-        noteForecast(m, read.probability, "ai-read");
+        // The panel's read counts only as much as its settled reads have earned, like every model.
+        const w = modelWeights()["ai-read"]?.weight ?? 1;
+        const fair = m.yes + w * (read.probability - m.yes);
+        rows.push(priceRow(m, { fair, model: "ai-read", reason: w < 1 ? `${read.summary} (Applied at ${Math.round(w * 100)}%, the weight its settled reads support.)` : read.summary }));
+        noteForecast(m, fair, "ai-read", read.probability);
       }
     }
 
@@ -154,6 +159,10 @@ export async function scan() {
   return state;
 }
 
+// The order-book model's weight, learned from its settled record.
+const calWeight = () => modelWeights().actuarial?.weight ?? 1;
+const calReason = (w) => (w >= 1 ? "Crowd price adjusted by four order-book signals." : `Crowd price adjusted by four order-book signals, applied at ${Math.round(w * 100)}% (the weight its settled record supports).`);
+
 const isGap = (r) =>
   r.model === "actuarial" ? (r.verdict === "buy_yes" || r.verdict === "buy_no") && r.liquidity >= MIN_DEPTH : r.edge >= MIN_EDGE && r.liquidity >= MIN_DEPTH;
 
@@ -179,6 +188,22 @@ export function summary() {
     yields: yields({ minPrice: 0.95 }).filter((y) => y.daysLeft <= 31 && y.risk !== "high").length,
     domains: DOMAIN_LIST,
     minEdge: MIN_EDGE,
+  };
+}
+
+// The day in one read: what settled and who was closer, what closes next where we disagree, the widest gaps.
+export function today() {
+  const settled = settledSince(24);
+  const calls = settled.filter((r) => Math.abs(r.fair - r.crowd) >= 0.03);
+  const closing = state.board
+    .filter((r) => r.fair != null && r.daysLeft != null && r.daysLeft > 0.02 && r.daysLeft <= 1 && Math.abs(r.fair - r.yes) >= 0.03)
+    .sort((a, b) => Math.abs(b.fair - b.yes) - Math.abs(a.fair - a.yes))
+    .slice(0, 12);
+  return {
+    at: state.scannedAt,
+    settled: { count: settled.length, closer: settled.filter((r) => r.modelErr < r.crowdErr).length, calls: calls.length, callsWon: calls.filter((r) => r.modelErr < r.crowdErr).length, rows: settled.slice(0, 20) },
+    closing,
+    gaps: state.board.filter(isGap).slice(0, 6),
   };
 }
 
@@ -242,8 +267,8 @@ export async function marketView(m, ev) {
   if (!row) {
     let priced = parseCryptoQuestion(m.question) ? await modelCryptoMarket(m).catch(() => null) : null;
     if (!priced) {
-      const cal = calibrate(m, ev || state.events.find((e) => e.id === m.eventId));
-      priced = { fair: cal.fair, model: "actuarial", cal, reason: "Crowd price adjusted by four order-book signals." };
+      const cal = calibrate(m, ev || state.events.find((e) => e.id === m.eventId), calWeight());
+      priced = { fair: cal.fair, model: "actuarial", cal, reason: calReason(cal.weight) };
     }
     row = priceRow(m, priced);
   }
@@ -481,7 +506,7 @@ export function fairFor(m) {
   if (!fairCache.has(key)) {
     if (fairCache.size > 5000) fairCache.clear();
     const ev = state.events.find((e) => e.id === m.eventId);
-    fairCache.set(key, m.acceptingOrders && m.daysLeft > 0.25 ? { fair: calibrate(m, ev).fair, model: "actuarial" } : null);
+    fairCache.set(key, m.acceptingOrders && m.daysLeft > 0.25 ? { fair: calibrate(m, ev, calWeight()).fair, model: "actuarial" } : null);
   }
   return fairCache.get(key);
 }

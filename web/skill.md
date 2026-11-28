@@ -12,6 +12,7 @@ Oddity is a live Polymarket reader. Connect it as an MCP server (`/mcp`, Streama
 | Question | Tool |
 |---|---|
 | "Is this market mispriced?" (URL, slug or words) | `read_market` |
+| "What happened today?" / "Daily brief" | `today` |
 | "What are the best trades right now?" | `list_price_gaps` |
 | "Size these for my bankroll" | `kelly_slate` (pass `marketIds`, `bankroll`) |
 | "Any risk-free trades?" | `list_ladder_breaks`, `list_outcome_sums`, `list_book_sums` |
@@ -29,7 +30,7 @@ Oddity is a live Polymarket reader. Connect it as an MCP server (`/mcp`, Streama
 
 ## How to read the numbers
 
-- `yes` is the market's YES price (0–1). `fair` is Oddity's probability.
+- `yes` is the market's YES price (0–1). `fair` is Oddity's probability, already scaled by the model's earned weight (see `track_record.models`).
 - `model`: `price-path` (crypto price markets: live spot, volatility, time left), `actuarial` (four order-book signals listed in `factors`, each capped), or `ai-read` (three-role AI panel).
 - `side`, `entry`, `edge`: what to buy, at what price, and how much each $1 share is worth above its cost. No `side` means no trade.
 - `trap.score` (0–98) and `traps`: rule and book hazards. Treat `trap.verdict = "high"` as "read the rules before trading".

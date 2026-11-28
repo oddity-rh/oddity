@@ -15,6 +15,7 @@ oddity gaps
 
 | Command | What you get |
 |---|---|
+| `oddity today` | The day in one read: what settled and who was closer, what closes next where Oddity disagrees, the widest gaps |
 | `oddity scan "<polymarket link or words>"` | One market: crowd price, Oddity's price, the reason, the trade if there is one |
 | `oddity gaps [--topic crypto\|macro\|ai\|world\|politics\|other]` | Markets where Oddity's price beats the book after fees |
 | `oddity arb` | Ladder breaks and outcome sums that lock a profit |

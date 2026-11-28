@@ -17,7 +17,7 @@ for (let i = 0; i < args.length; i++) {
     else (flags[k] = n), i++;
   } else pos.push(args[i]);
 }
-const VERSION = "0.1.1";
+const VERSION = "0.1.2";
 const cmd = flags.version || flags.v || pos[0] === "version" ? "version" : pos[0] || "help";
 const pct = (x) => (x == null ? "  –  " : `${(x * 100).toFixed(1)}%`);
 const c = (x) => (x == null ? "–" : `${(x * 100).toFixed(1)}¢`);
@@ -33,6 +33,7 @@ const out = (j, fmt) => (flags.json ? console.log(JSON.stringify(j, null, 2)) : 
 
 const HELP = `oddity: Polymarket reads in your terminal  (server: ${BASE}, set ODDITY_URL to change)
 
+  oddity today                               the day in one read: settled, closing, gaps
   oddity scan "<polymarket url or words>"   price one market, with the reason
   oddity gaps [--topic crypto|macro|ai|world|politics|other]
   oddity arb                                 ladder breaks + outcome sums
@@ -62,6 +63,20 @@ async function main() {
       if (m.factors) for (const f of m.factors) console.log(`    ${cut(f.label, 30)} ${(f.value >= 0 ? "+" : "") + (f.value * 100).toFixed(1)} pts`);
       console.log(m.side ? `\n  → Buy ${m.side} at ${c(m.entry)}: worth +${c(m.edge)} per share. Quarter-Kelly ${(m.kelly.pct * 100).toFixed(1)}% of bankroll.` : `\n  → No trade: the gap is smaller than the cost to trade.`);
       if (m.trap?.count) console.log(`  Trap score ${m.trap.score}/98: ${m.traps.map((t) => t.title).join("; ")}`);
+      console.log("");
+    });
+  }
+  if (cmd === "today") {
+    const d = await get("/api/today");
+    return out(d, () => {
+      const s = d.settled;
+      console.log(`\nLast 24 hours · ${s.count} settled · Oddity closer on ${s.closer}${s.calls ? ` · won ${s.callsWon} of ${s.calls} disagreements` : ""}`);
+      s.rows.slice(0, 8).forEach((r) => console.log(`  ${r.modelErr < r.crowdErr ? "✓" : r.modelErr > r.crowdErr ? "✗" : "·"} ${cut(r.question, 58)} ${r.outcome ? "YES" : "NO "}  Oddity ${pct(r.fair)}  market ${pct(r.crowd)}`));
+      console.log("\nClosing within 24 hours, where we disagree");
+      if (!d.closing.length) console.log("  none right now");
+      d.closing.slice(0, 8).forEach((r) => console.log(`  ${cut(r.question, 58)} market ${pct(r.yes)} → Oddity ${pct(r.fair)}`));
+      console.log("\nWidest gaps now");
+      d.gaps.forEach((r) => console.log(`  ${cut(r.question, 58)} ${r.side || ""} +${c(r.edge)}`));
       console.log("");
     });
   }

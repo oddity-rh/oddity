@@ -96,6 +96,11 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { limit: { type: "number" } } },
   },
   {
+    name: "today",
+    description: "The day in one read: markets settled in the last 24 hours with Oddity's sealed forecast vs the market price and who was closer, live markets closing within 24 hours where Oddity and the market disagree by 3+ points, and the widest price gaps now.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "list_settling",
     description: "Markets past their end date or with a result proposed or disputed on the UMA oracle, with the leading side, what it still costs, and the cents left before $1.",
     inputSchema: { type: "object", properties: { limit: { type: "number" } } },
@@ -168,6 +173,8 @@ async function callTool(name, a, ctx) {
     }
     case "list_rewards":
       return { liquidity: engine.rewards().slice(0, lim(a.limit, 20)), holding: engine.holdingMarkets().slice(0, lim(a.limit, 20)), holdingApr: 0.04 };
+    case "today":
+      return engine.today();
     case "list_settling":
       return engine.settling().slice(0, lim(a.limit, 20));
     default:
