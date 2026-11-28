@@ -740,7 +740,7 @@ npx oddityrh slate --bankroll 500</pre>
 <pre class="code">npm i -g oddityrh
 oddity init
 oddity gaps --topic crypto</pre>
-          <p class="sub" style="margin-top:12px">Node 18 or newer. Package: <a class="link" href="https://www.npmjs.com/package/oddityrh" target="_blank" rel="noopener">oddityrh on npm ↗</a></p>
+          <p class="sub" style="margin-top:12px">Node 18 or newer. Package: <a class="link" href="https://www.npmjs.com/package/oddityrh" target="_blank" rel="noopener">oddityrh on npm ↗</a> · Source: <a class="link" href="https://github.com/oddity-rh/oddity" target="_blank" rel="noopener">oddity-rh/oddity ↗</a></p>
           <dl class="kv" style="margin-top:12px">
             <dt><code>today</code></dt><dd>the day in one read</dd>
             <dt><code>scan</code></dt><dd>one market, with each signal</dd>
